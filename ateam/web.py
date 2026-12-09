@@ -359,7 +359,7 @@ def ui_strings() -> dict[str, str]:
         "proj_foot": tr("↑↓ chọn · Tab đi vào thư mục · Enter mở · ⌘/Ctrl+Enter mở ở cửa sổ mới · Esc đóng"),
         "proj_recent": tr("Dự án gần đây"), "proj_current": tr("(đang mở)"),
         "proj_none": tr("Không có thư mục nào khớp"), "proj_hint": tr("Gõ đường dẫn thư mục, vd ~/code/app"),
-        "proj_open": tr("Mở folder / dự án khác"),
+        "proj_open": tr("Mở folder / dự án khác"), "proj_switch": tr("Chuyển dự án"),
         "proj_window": tr("Mở ở cửa sổ mới (dự án này vẫn mở)"),
         "proj_popup": tr("Trình duyệt chặn cửa sổ mới — bấm để mở"), "proj_popup_open": tr("Mở"),
         "proj_busy": tr("Đang có agent chạy"),

@@ -140,6 +140,7 @@ function onHello(m) {
   $("#proj").textContent = m.project;
   $("#proj").title = m.remote ? m.root : m.root + " — " + t("proj_open");
   $("#proj").disabled = !!m.remote;
+  renderProjMini();
   showUpdate();
   $$("[data-t]").forEach((el) => { el.textContent = t(el.dataset.t); });
   // màn hình hẹp chỉ còn icon: nút vẫn có tên cho trình đọc màn hình và tooltip (kèm phím Alt+số)
@@ -1729,6 +1730,23 @@ function renderSideToggle() {
   b.title = lbl;
   b.setAttribute("aria-label", lbl);
 }
+/* nút chuyển dự án ở thanh bên thu gọn: 2 chữ viết tắt (my-app → MA, ateam → AT), tooltip = tên + đường dẫn */
+function projAbbr(name) {
+  const parts = String(name || "").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  if (!parts.length) return "?";
+  const s = parts.length > 1 ? parts[0][0] + parts[1][0] : Array.from(parts[0]).slice(0, 2).join("");
+  return s.toUpperCase();
+}
+function renderProjMini() {
+  const b = $("#proj-mini");
+  if (!b) return;
+  const m = S.meta;
+  $("#proj-abbr").textContent = projAbbr(m.project);
+  const lbl = m.remote ? `${m.project}\n${m.root}` : `${m.project}\n${m.root}\n${t("proj_switch")}  (Alt+O)`;
+  b.title = lbl;
+  b.setAttribute("aria-label", m.remote ? m.project : `${m.project} — ${t("proj_switch")}`);
+  b.disabled = !!m.remote;
+}
 function themeMode() { try { return localStorage.getItem("ateam-theme") || "system"; } catch (e) { return "system"; } }
 function setThemeMode(mode) {
   try { mode === "system" ? localStorage.removeItem("ateam-theme") : localStorage.setItem("ateam-theme", mode); } catch (e) { /* chặn lưu */ }
@@ -2455,6 +2473,9 @@ document.addEventListener("keydown", (e) => {
   }
   if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === "KeyG" && !topModal()) {  // Alt+G: nút nổi Git
     e.preventDefault(); if (window.GitPop) GitPop.toggle(); return;
+  }
+  if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === "KeyO" && !topModal()) {  // Alt+O: chuyển nhanh dự án
+    e.preventDefault(); if (!S.meta.remote) projectModal(); return;
   }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); if (S.view === "code") setView("board");
     input.focus(); return; }

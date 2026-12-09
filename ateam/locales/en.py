@@ -3336,6 +3336,7 @@ EN: dict[str, str] = {
         'Could not reconnect — check the terminal running `ateam web` (the port may have changed)',
     'Mở folder / dự án khác':
         'Open another folder / project',
+    'Chuyển dự án': 'Switch project',
     'Tab 📝 Code còn file chưa lưu: {v}\nBỏ các thay đổi và mở dự án khác?':
         'The 📝 Code tab has unsaved files: {v}\nDiscard the changes and open another project?',
     'Bỏ thay đổi & mở':
