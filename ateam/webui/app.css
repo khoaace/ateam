@@ -141,7 +141,19 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
   .side-min .q-head, .side-min .q-row, .side-min .q-name { display: none; }
   .side-min .q-cli { align-items: center; gap: 0; }
   .side-min .q-ring, .side-min .q-abbr { display: flex; }
+  .side-min .proj-mini { display: flex; }
 }
+/* nút chuyển dự án: chỉ hiện khi thanh bên thu gọn (tên dự án ở .brand-proj đã ẩn) */
+.proj-mini { display: none; position: relative; align-items: center; justify-content: center; align-self: center;
+  width: 34px; height: 34px; margin: -4px auto 0; padding: 0; cursor: pointer; border-radius: var(--radius);
+  background: var(--accent-soft); color: var(--accent); border: 1px solid transparent;
+  font: 650 12px/1 var(--mono); letter-spacing: .02em; }
+.proj-mini:hover:not(:disabled), .proj-mini:focus-visible { border-color: var(--accent); }
+.proj-mini:disabled { cursor: default; }
+.proj-mini .pm-sw { position: absolute; right: -5px; bottom: -5px; width: 13px; height: 13px; padding: 1px;
+  background: var(--side); color: var(--muted); border: 1px solid var(--border); border-radius: 50%; stroke-width: 2.2; }
+.proj-mini:disabled .pm-sw { display: none; }
+.proj-mini:hover:not(:disabled) .pm-sw { color: var(--text); }
 .side {
   background: var(--side); border-right: 1px solid var(--border);
   display: flex; flex-direction: column; padding: 12px 8px 10px; gap: 14px; min-height: 0;

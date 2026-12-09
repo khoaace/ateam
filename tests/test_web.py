@@ -1337,3 +1337,20 @@ def test_web_mobile_polish_rules():
     assert ".git { height: auto; }" in block
     assert "@media (max-width: 560px)" in block and ".top .chips { display: none; }" in block
     assert "@media (pointer: coarse)" in block and ".btn.sm { height: 34px; }" in block
+
+
+def test_web_collapsed_sidebar_project_switcher():
+    """Thanh bên thu gọn (kể cả ⛶ toàn màn hình Lưới, vốn thêm .side-min) có nút chữ viết tắt dự án để chuyển
+    nhanh dự án; Alt+O mở cùng bảng chọn dự án."""
+    import re
+
+    from ateam.web import STATIC, ui_strings
+
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    css = (STATIC / "app.css").read_text(encoding="utf-8")
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert re.search(r'<button class="proj-mini" id="proj-mini"[^>]*data-action="open-project"', html)
+    assert re.search(r"\n\.proj-mini \{ display: none;", css)
+    assert ".side-min .proj-mini { display: flex; }" in css
+    assert "renderProjMini();" in js and 'e.code === "KeyO"' in js
+    assert "proj_switch" in ui_strings()
