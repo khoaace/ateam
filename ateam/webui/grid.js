@@ -20,6 +20,7 @@ window.GridView = (() => {
 
   /* ---------------------------------------------------------------- kết nối */
   async function show() {
+    if (!S.meta.version) return;  // chưa có hello (chữ + preset): onHello gọi lại — Lưới là trang mở đầu
     layout();
     if (!G.attached) {
       try { await loadTerm(); } catch (e) { toast(t("disconnected"), "error"); return; }
@@ -232,7 +233,7 @@ window.GridView = (() => {
     else if (act === "shell") request("grid_add", { agent: SHELL }, t("busy_opening", { v: "Terminal" })).then(focusNew);
     else if (act === "preset") { G.zoom = null; send("grid_preset", { preset: b.dataset.preset }); }
     else if (act === "bcast") send("grid_bcast", { on: !G.state.bcast });
-    else if (act === "full") { document.documentElement.classList.toggle("grid-full"); render(); setTimeout(() => cells().forEach((c) => refit(c.id)), 50); }
+    else if (act === "full") setFull(!document.documentElement.classList.contains("grid-full"));
     else if (act === "zoom") { G.zoom = G.zoom === id ? null : id; G.focus = id; render(); setTimeout(() => focusCell(id), 30); }
     else if (act === "restart" || act === "start") {
       const term = G.terms[id];
@@ -240,6 +241,17 @@ window.GridView = (() => {
       setTimeout(() => focusCell(id), 30);
     } else if (act === "close") closeCell(id);
     else if (act === "menu") cellMenu(id, b);
+  }
+  /* ⛶ Toàn màn hình: ẩn thanh trên / nút nổi, thanh bên thu về cột icon (vẫn thấy vòng hạn mức);
+     không ghi đè lựa chọn thu gọn đã lưu — thoát ra trả lại như cũ */
+  function setFull(on) {
+    const h = document.documentElement;
+    if (on === h.classList.contains("grid-full")) return;
+    if (on) { G.sideWas = h.classList.contains("side-min"); h.classList.add("grid-full", "side-min"); }
+    else { h.classList.remove("grid-full"); if (!G.sideWas) h.classList.remove("side-min"); }
+    if (typeof renderSideToggle === "function") renderSideToggle();
+    if (S.view === "grid") render();
+    setTimeout(() => cells().forEach((c) => refit(c.id)), 200);  // chờ cột thanh bên co xong (transition .15s)
   }
   function focusNew(r) {
     if (r && r.grid_cell) { G.focus = r.grid_cell; setTimeout(() => focusCell(r.grid_cell), 120); }
@@ -424,6 +436,6 @@ window.GridView = (() => {
   }
 
   /* /grid <agent> từ ô nhập: server đã thêm ô, chỉ cần mở mục Lưới */
-  return { show, reset, onState, onData, onExit, render, addModal, focusCell, focused: () => G.focus,
+  return { show, reset, setFull, onState, onData, onExit, render, addModal, focusCell, focused: () => G.focus,
     terms: () => Object.values(G.terms) };
 })();

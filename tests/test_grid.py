@@ -428,3 +428,27 @@ def test_tui_grid_tab(env, project, monkeypatch):
             assert [c.agent for c in app.grid.layout.cells()] == ["claude"]
             await pilot.press("ctrl+q")
     asyncio.run(main())
+
+
+def test_web_grid_is_start_page_and_full_keeps_sidebar():
+    """Web mở vào thẳng tab 🔲 Lưới, Lưới không có ô nhập trưởng nhóm; ⛶ toàn màn hình giữ thanh bên dạng
+    cột icon (xem vòng hạn mức) và trả lại trạng thái thu gọn cũ khi thoát."""
+    import re
+
+    from ateam.web import STATIC
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    grid = (STATIC / "grid.js").read_text(encoding="utf-8")
+    css = (STATIC / "app.css").read_text(encoding="utf-8")
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert 'view: "grid"' in js and re.search(r'setView\("grid"\);[^\n]*\nconnect\(\);', js)
+    assert '<button class="nav-item active" data-view="grid"' in html
+    assert 'id="view-board"' in html and '<section class="view hidden" id="view-board">' in html
+    m = re.search(r"const NO_COMPOSER = new Set\(\[([^\]]*)\]\)", js)
+    assert m and '"grid"' in m.group(1)
+    # chưa có hello thì chưa dựng Lưới (thiếu chữ + preset); hello đầu tiên dựng lại
+    assert "if (!S.meta.version) return;" in grid and 'S.view === "grid" && window.GridView) GridView.show();' in js
+    # toàn màn hình: thêm side-min, không ẩn .side trên màn rộng
+    assert 'h.classList.add("grid-full", "side-min")' in grid and "G.sideWas" in grid
+    assert "html.grid-full .side," not in css
+    assert re.search(r"@media \(max-width: 900px\) \{\s*html\.grid-full \.app[^}]*\}\s*html\.grid-full \.side \{ display: none; \}", css)
+    assert "GridView.setFull(false)" in js
