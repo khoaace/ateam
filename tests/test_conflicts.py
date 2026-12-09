@@ -236,3 +236,34 @@ def test_discard_all_refused_during_merge_and_via_web(env, project, monkeypatch)
         r = await wa.handle({"op": "git", "action": "discard_all"})
         assert r[1] == "ok" and not (await wa.git.repo.status()).files
     asyncio.run(main())
+
+
+def test_web_git_agent(env, project, monkeypatch, tmp_path):
+    """🤖 popover Git: nhờ agent làm việc git — prompt đủ ngữ cảnh + ref sao lưu HEAD, tin sau nối phiên."""
+    import pytest
+    pytest.importorskip("aiohttp")
+    from test_web import _web_app
+    from ateam.orchestrator import CHAT
+    wa = _web_app(env, project, monkeypatch)
+    make_conflict(project, ("a.txt",), init=False)
+    head = git(project, "rev-parse", "HEAD").strip()
+    full = tmp_path / "full.log"
+    monkeypatch.setenv("ATEAM_FAKE_FULL_LOG", str(full))
+
+    async def main():
+        r = await wa.handle({"op": "git", "action": "agent", "prompt": "  "})
+        assert r[1] == "warn"
+        r = await wa.handle({"op": "git", "action": "agent", "name": "claude", "prompt": "gỡ xung đột rồi tiếp tục"})
+        assert r[1] == "ok" and r[2]["started"] and r[2]["agent"] == "claude"
+        await wa.orch.run_until_idle()
+        sent = full.read_text()
+        assert "gỡ xung đột rồi tiếp tục" in sent and "IN PROGRESS: merge" in sent and "a.txt" in sent
+        assert "--force-with-lease" in sent and head[:12] in sent
+        assert git(project, "rev-parse", "refs/ateam/before-agent").strip() == head
+        first = [t for t in wa.db.tasks() if t.source == CHAT][-1]
+        assert first.title.startswith("git: ")
+        r = await wa.handle({"op": "git", "action": "agent", "name": "claude", "prompt": "cảm ơn", "new": False})
+        assert r[1] == "ok"
+        last = [t for t in wa.db.tasks() if t.source == CHAT][-1]
+        assert last.prompt == "cảm ơn" and last.parent_id == first.id
+    asyncio.run(main())

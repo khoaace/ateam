@@ -2,12 +2,15 @@
    nhánh + fetch/pull/push, danh sách file tick để stage, commit nhanh (✨ AI viết, amend, --no-verify, menu ▾:
    commit & push, stage tất cả rồi commit…), màn chuyển / tạo nhánh. Điện thoại: bottom sheet.
    Số trên nút lấy từ ảnh chụp trạng thái (git_changes, git_info); popover mở thì đọc /api/git/status mỗi 3 giây.
-   Thao tác đi qua WS {op: "git", action} như tab Git (web_git.GitWeb.op). */
+   Thao tác đi qua WS {op: "git", action} như tab Git (web_git.GitWeb.op).
+   🤖 (phím a): nhờ một agent làm việc git (rebase, tách/gộp commit, gỡ xung đột…) — lượt chat ở thư mục gốc
+   (action "agent" → Orchestrator.git_agent), output chạy trực tiếp trong popover (hộp data-mini như popup chat). */
 "use strict";
 
 window.GitPop = (() => {
   const P = { open: false, view: "main", st: null, ns: null, sig: "", timer: null, busy: new Set(), sel: null,
-    amend: false, noVerify: false, branches: [], bq: "", bsel: 0, dirty: "carry" };
+    amend: false, noVerify: false, branches: [], bq: "", bsel: 0, dirty: "carry",
+    askAgent: "", askSent: new Set(), askBusy: false };
   try { P.dirty = localStorage.getItem("ateam.gitpopDirty") === "stash" ? "stash" : "carry"; } catch (e) { /* chế độ riêng tư */ }
   const box = () => $("#git-fab");
   const info = () => (S.state && S.state.git_info) || { repo: false };
@@ -20,7 +23,9 @@ window.GitPop = (() => {
     x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
     check: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    bot: '<svg viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M9.5 16h5"/></svg>',
   };
+  const PRESETS = ["rebase", "squash", "split", "reword", "conflict", "undo", "clean"];
   const BUSY = { commit: "git_committing", fetch: "git_fetching", pull: "git_pulling", push: "git_pushing", checkout: "git_checking_out" };
 
   /* ---------------------------------------------------------------- dữ liệu */
@@ -75,7 +80,23 @@ window.GitPop = (() => {
             <button class="gp-mi" data-gp="c_all"><span class="ic">＋</span><span>${esc(t("gp_stage_all_commit"))}</span></button>
             <button class="gp-mi" data-gp="c_ai"><span class="ic">✨</span><span>${esc(t("gp_ai_commit"))}</span></button>
           </div>
-          <div class="gp-foot">${foot([["Space", "stage"], ["d", "diff"], ["b", t("gp_k_branch")], ["⌘Enter", "commit"], ["Esc", t("close")]])}</div>
+          <div class="gp-foot">${foot([["Space", "stage"], ["d", "diff"], ["b", t("gp_k_branch")], ["a", t("ga_k")], ["⌘Enter", "commit"], ["Esc", t("close")]])}</div>
+        </div>
+        <div class="gp-view" id="gp-ask" hidden>
+          <div class="gp-head"><button class="gp-ib b" data-gp="back" title="${esc(t("gp_back"))}">${IC.back}</button><b>${esc(t("ga_title"))}</b>
+            <button class="gp-ib" data-gp="close" title="${esc(t("close"))}">${IC.x}</button></div>
+          <div class="ga-bar"><select class="agent-select" id="ga-agent" title="${esc(t("git_ai_agent"))}"></select>
+            <span class="ga-st" id="ga-st"></span>
+            <button class="gp-tg" data-gp="a_new" title="${esc(t("ga_new_t"))}">＋ ${esc(t("ga_new"))}</button>
+            <button class="gp-tg" data-gp="a_chat" title="${esc(t("ga_chat"))}">💬</button></div>
+          <div class="ga-chips" id="ga-chips">${PRESETS.map((k) => `<button class="ga-chip" data-gp="a_preset" data-k="${k}" title="${esc(t("ga_p_" + k + "_t"))}">${esc(t("ga_p_" + k))}</button>`).join("")}</div>
+          <div class="mini-log log ga-log" id="ga-log" hidden></div>
+          <div class="gp-cbx">
+            <textarea class="gp-msg" id="ga-msg" rows="3" spellcheck="false"></textarea>
+            <div class="gp-row"><span class="gp-hint ga-hint" title="${esc(t("ga_hint"))}">${esc(t("ga_hint"))}</span>
+              <button class="btn sm primary" data-gp="a_send" id="ga-send">${IC.bot} ${esc(t("ga_send"))}</button></div>
+          </div>
+          <div class="gp-foot">${foot([["⌘Enter", t("ga_k_send")], ["Esc", t("gp_back")]])}</div>
         </div>
         <div class="gp-view" id="gp-branch" hidden>
           <div class="gp-head"><button class="gp-ib b" data-gp="back" title="${esc(t("gp_back"))}">${IC.back}</button><b>${esc(t("gp_branch_title"))}</b>
@@ -108,6 +129,7 @@ window.GitPop = (() => {
     b.classList.toggle("hidden", hide);
     if (hide && P.open) setOpen(false);
     drawFab();
+    if (P.open && P.view === "ask") drawAsk();
   }
   function drawFab() {
     const b = box(), g = info();
@@ -136,6 +158,7 @@ window.GitPop = (() => {
       <button class="gp-ib b${busy("fetch")}" data-gp="fetch" title="Fetch">${IC.fetch}</button>
       <button class="gp-ib b${busy("pull")}" data-gp="pull" title="Pull">${IC.pull}<span class="c dn">${st.behind || ""}</span></button>
       <button class="gp-ib b${st.ahead ? " hl" : ""}${busy("push")}" data-gp="push" title="Push">${IC.push}<span class="c">${st.ahead || ""}</span></button>
+      <button class="gp-ib b ga-btn${askRunning() ? " busy" : ""}" data-gp="ask" title="${esc(t("ga_open"))} (a)">${IC.bot}</button>
       <button class="gp-ib" data-gp="tab" title="${esc(t("gp_open_tab"))}">${IC.open}</button>
       <button class="gp-ib" data-gp="close" title="${esc(t("close"))} (Esc)">${IC.x}</button>`;
   }
@@ -221,8 +244,11 @@ window.GitPop = (() => {
     P.view = v;
     $("#gp-main").hidden = v !== "main";
     $("#gp-branch").hidden = v !== "branch";
+    $("#gp-ask").hidden = v !== "ask";
     menu(false);
     if (v === "branch") openBranches();
+    if (v === "ask") openAsk();
+    if (v === "main" && P.open) refresh(true);
   }
   function menu(on) { const m = $("#gp-menu"); if (m) m.hidden = !on; }
 
@@ -363,6 +389,78 @@ window.GitPop = (() => {
     if (r.level !== "warn") showView("main");
   }
 
+  /* ---------------------------------------------------------------- 🤖 nhờ agent */
+  const agentsList = () => (S.state && S.state.agents) || [];
+  function askName() {
+    const s = S.state || {}, names = agentsList().map((a) => a.name);
+    if (P.askAgent && names.includes(P.askAgent)) return P.askAgent;
+    return names.includes(s.commit_agent) ? s.commit_agent : s.lead || names[0] || "";
+  }
+  function askRunning(name) {
+    const a = agentsList().find((x) => x.name === (name || askName()));
+    return !!(a && a.activities && a.activities.length) || P.askBusy;
+  }
+  function openAsk() {
+    const log = $("#ga-log"), name = askName();
+    log.dataset.mini = name;
+    log.innerHTML = "";
+    log.hidden = !P.askSent.has(name);
+    if (!log.hidden) {
+      if (S.agentLogs[name]) { appendLines(log, S.agentLogs[name], 300); log.scrollTop = log.scrollHeight; }
+      else loadAgentTail(name);
+    }
+    drawAsk();
+    $("#ga-msg").focus();
+  }
+  function drawAsk() {
+    const b = box();
+    if (!b) return;
+    const name = askName(), sel = $("#ga-agent", b);
+    if (document.activeElement !== sel) {
+      const opts = agentsList().map((a) => `<option value="${esc(a.name)}"${a.name === name ? " selected" : ""}>${esc(a.name)}${a.lead ? " · " + esc(t("lead")) : ""}</option>`).join("");
+      if (sel.dataset.sig !== opts) { sel.innerHTML = opts; sel.dataset.sig = opts; }
+    }
+    const run = askRunning(name), more = P.askSent.has(name);
+    const st = $("#ga-st", b);
+    st.textContent = run ? t("ga_busy") : t("ga_idle");
+    st.classList.toggle("on", run);
+    $("#ga-send", b).disabled = run;
+    $("[data-gp=a_new]", b).hidden = !more;
+    $("#ga-chips", b).hidden = more;
+    $("#ga-msg", b).placeholder = more ? t("ga_ph_more", { agent: name }) : t("ga_ph");
+  }
+  function preset(k) {
+    const m = $("#ga-msg");
+    m.value = t("ga_p_" + k + "_t");
+    m.focus();
+    m.setSelectionRange(m.value.length, m.value.length);
+  }
+  async function askSend() {
+    const m = $("#ga-msg"), name = askName(), text = m.value.trim();
+    if (!text || askRunning(name)) { if (!text) m.focus(); return; }
+    P.askBusy = true; drawAsk();
+    const fresh = !P.askSent.has(name);
+    const r = await request("git", { action: "agent", name, prompt: text, new: fresh }, t("ga_wait", { agent: name }));
+    P.askBusy = false;
+    if (r.started) {
+      m.value = "";
+      if (fresh) {  // cuộc mới: hộp log bắt đầu từ lượt này
+        P.askSent.add(name);
+        const log = $("#ga-log");
+        log.hidden = false; log.dataset.mini = name;
+        if (!log.childElementCount) loadAgentTail(name);
+      }
+    }
+    drawAsk(); drawHead();
+  }
+  function askNew() {
+    const name = askName();
+    P.askSent.delete(name);
+    const log = $("#ga-log");
+    log.innerHTML = ""; log.hidden = true;
+    drawAsk(); $("#ga-msg").focus();
+  }
+
   /* ---------------------------------------------------------------- sự kiện */
   async function onClick(e) {
     const b = e.target.closest("[data-gp]"), row = e.target.closest(".gp-f");
@@ -376,6 +474,11 @@ window.GitPop = (() => {
       case "close": return setOpen(false);
       case "tab": setOpen(false); return setView("git");
       case "branches": return showView("branch");
+      case "ask": return showView("ask");
+      case "a_preset": return preset(b.dataset.k);
+      case "a_send": return askSend();
+      case "a_new": return askNew();
+      case "a_chat": { const n = askName(); setOpen(false); return chatModal(n); }
       case "back": return showView("main");
       case "fetch": case "pull": case "push": case "stage_all": case "unstage_all":
         if (!P.busy.has(a)) await act(a);
@@ -404,6 +507,7 @@ window.GitPop = (() => {
     }
   }
   async function onChange(e) {
+    if (e.target.id === "ga-agent") { P.askAgent = e.target.value; openAsk(); return; }
     if (e.target.id === "gp-agent") {
       if (S.state) S.state.commit_agent = e.target.value;
       await request("git", { action: "commit_agent", name: e.target.value });
@@ -415,8 +519,12 @@ window.GitPop = (() => {
     if (k === "Escape") {
       e.preventDefault(); e.stopPropagation();
       if (!$("#gp-menu").hidden) { menu(false); $("#gp-commit").focus(); return; }
-      if (P.view === "branch") { showView("main"); return; }
+      if (P.view === "branch" || P.view === "ask") { showView("main"); return; }
       setOpen(false); return;
+    }
+    if (P.view === "ask") {
+      if (k === "Enter" && mod && !e.isComposing) { e.preventDefault(); askSend(); }
+      return;
     }
     if (P.view === "branch") {
       if (e.target.tagName === "SELECT") return;
@@ -444,6 +552,7 @@ window.GitPop = (() => {
     else if (k === "d" || (k === "Enter" && P.sel)) diff(P.sel);
     else if (k === "x") discard(P.sel);
     else if (k === "b") showView("branch");
+    else if (k === "a") showView("ask");
     else if (k === "c") $("#gp-msg").focus();
     else return;
     e.preventDefault();

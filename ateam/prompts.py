@@ -612,6 +612,38 @@ End your answer with a line starting with 'SUMMARY:' followed by one short line 
 and anything the user should double-check."""
 
 
+def git_agent_prompt(*, request: str, cwd: str, status: str, recent: str, backup: str) -> str:
+    """🤖 Nhờ agent (popover Git ở web): người dùng nhờ một agent làm một việc git (rebase, tách commit, gỡ xung đột…)
+    ngay ở thư mục gốc. Agent được chạy lệnh git, nhưng giữ an toàn: không mất thay đổi chưa commit, không push nếu
+    người dùng không bảo, đã có ref sao lưu HEAD để quay lại."""
+    safety = (f"Before you started, ateam saved the current HEAD as {backup} (git reset --hard {backup} restores it)."
+              if backup else "The repository has no commit yet.")
+    return f"""You are helping the user with a git task in the repository at: {cwd}
+
+USER REQUEST:
+{request}
+
+CURRENT STATE (git status):
+{status or '(clean)'}
+
+RECENT COMMITS:
+{recent or '(none)'}
+
+Do what the user asked using the git command line (and editing files when the task needs it, e.g. resolving
+conflicts). Rules:
+- Everything must be non-interactive: no editor and no pager (use -m messages, GIT_EDITOR=true,
+  GIT_SEQUENCE_EDITOR="sed -i ..." for rebase -i, --no-edit, git --no-pager).
+- Never lose the user's work: do not run reset --hard, checkout -- ., clean or stash drop on uncommitted changes
+  unless the request says so; stash them first (and pop them back) when an operation needs a clean tree.
+- Do not push unless the request asks for it. If you must rewrite history that is already pushed, use
+  --force-with-lease, never --force, and never force-push main/master unless the request explicitly says so.
+- {safety}
+- If the task is ambiguous or risky, do the safe part, then stop and explain what you need instead of guessing.
+- If a rebase/merge stops on conflicts you cannot resolve with confidence, leave it in progress and explain.
+Answer in the language of the user's request. End your answer with a line starting with 'SUMMARY:' followed by
+what you did (commands that changed the repo) and the resulting state, in a few short lines."""
+
+
 # đặc tả workflow chung cho ✨ Gợi ý workflow và 🔀 Lưu mục tiêu thành workflow (định dạng JSON wizard.suggestion_form đọc)
 WORKFLOW_SPEC = """Design 2-6 steps. Each step is one task for one member. In titles and prompts write {goal} where the
 user's goal text should go (the workflow is reused for many goals). Prompts must be self-contained
