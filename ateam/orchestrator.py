@@ -1212,6 +1212,44 @@ class Orchestrator:
         return True, tr("🤖 {agent} đang giải quyết xung đột {v} file — xem ở tab Agents; xong thì xem lại rồi "
                         "Đánh dấu đã xong", agent=agent, v=len(files))
 
+    GIT_AGENT_REF = "refs/ateam/before-agent"  # 🤖 Nhờ agent (popover Git): HEAD trước lượt gần nhất
+
+    async def git_agent(self, agent: str, request: str, new: bool = True) -> tuple[bool, str]:
+        """🤖 Popover Git (web): nhờ agent làm một việc git (rebase, tách/gộp commit, gỡ xung đột…) — một lượt chat ở
+        thư mục gốc. new: cuộc mới với prompt đủ ngữ cảnh (trạng thái, commit gần đây, ref sao lưu HEAD); không thì
+        gửi tiếp tin vào phiên đang có. Xem tiến độ ngay trong popover hoặc tab Agents."""
+        from .gitops import GitRepo
+        request = request.strip()
+        if not request:
+            return False, tr("Gõ việc git muốn nhờ agent làm trước (vd: rebase lên main)")
+        who = agent if agent in self.cfg.active_agents() else self.commit_agent()
+        if not new and self.chat_last(who) is None:
+            new = True
+        if new:
+            repo = GitRepo(self.root)
+            st = await repo.status()
+            if not st.is_repo:
+                return False, tr("Thư mục dự án chưa phải git repo")
+            backup = ""
+            if st.oid and (await repo.run("update-ref", self.GIT_AGENT_REF, st.oid))[0] == 0:
+                backup = st.oid[:12]
+            _, porcelain = await repo.run("status", "--short", "--branch")
+            lines = porcelain.strip().splitlines()
+            if len(lines) > 60:
+                lines = lines[:60] + [f"... (+{len(lines) - 60} more)"]
+            if st.state:
+                lines.append(f"IN PROGRESS: {st.state}")
+            recent = "\n".join(f"{c.short} {c.subject}" for c in await repo.log(10)) if st.oid else ""
+            text = P.git_agent_prompt(request=request, cwd=str(self.root), status="\n".join(lines), recent=recent,
+                                      backup=backup)
+            title = "git: " + request.splitlines()[0][:60]
+            res = self.chat(who, text, new=True, title=title)
+        else:
+            res = self.chat(who, request)
+        if isinstance(res, str):
+            return False, res
+        return True, tr("🤖 {agent} đang làm: {v}", agent=who, v=request.splitlines()[0][:80])
+
     def chat_reset(self, agent: str) -> None:
         """Tin chat kế tiếp với agent bắt đầu cuộc mới (không nối phiên cũ)."""
         self._chat_new.add(agent)

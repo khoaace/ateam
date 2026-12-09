@@ -483,6 +483,10 @@ Headers, `#` đầu dòng = tắt); quét code, nhập file, popup biến / secr
 - **Link Pull Request / Merge Request** sau khi push một nhánh (không phải main/master) lên GitHub, GitLab, Bitbucket:
   toast "Đã push" có nút 🔗 Tạo Pull Request, tên nhánh ở tab Git và nút nổi 🌿 có chip 🔗 tới khi đổi nhánh;
   TUI có nút 🔗 PR, `/pr` mở trình duyệt. Link lấy từ output của máy chủ, không có thì dựng từ URL remote.
+- **🤖 Nhờ agent làm việc Git** (web, nút nổi 🌿 → nút 🤖 hoặc phím `a`): chọn agent, gõ yêu cầu (hoặc bấm mẫu:
+  rebase lên main, gộp commit chưa push, tách commit cuối, sửa message, gỡ xung đột, dọn nhánh đã merge) — agent chạy
+  lệnh git ngay trong repo, output hiện trực tiếp trong popover, nhắn tiếp được. Agent không push trừ khi bạn bảo, không
+  bỏ thay đổi chưa commit; HEAD trước đó lưu ở `refs/ateam/before-agent` (`git reset --hard refs/ateam/before-agent` để quay lại).
 
 Lệnh tắt: `/commit <message>`, `/commit --no-verify <message>` (hoặc `-n`), `/push [-f]` (`-f` = `--force-with-lease`), `/pull`, `/fetch`, `/branch [tên]`,
 `/checkout <nhánh>`, `/stash [message]`, `/stash pop`. Việc khác (rebase, tag, cherry-pick, thêm remote):

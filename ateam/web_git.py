@@ -15,6 +15,7 @@ from aiohttp import web
 
 from . import diffview, gitops
 from .config import save_commit_agent
+from .orchestrator import CHAT
 from .i18n import tr
 
 if TYPE_CHECKING:
@@ -254,6 +255,18 @@ class GitWeb:
             ok, msg = await self.app.orch.commit_message()
             return (tr("✨ Đã điền commit message — sửa nếu cần rồi commit"), "ok", {"git_msg": msg}) if ok \
                 else (msg, "warn")
+        if act == "agent":  # 🤖 popover: nhờ agent làm việc git
+            who = str(d.get("name") or "") or self.app.orch.commit_agent()
+            tasks = [self.app.db.task(tid) for tid in runs]
+            busy = [t for t in tasks if t and t.source != CHAT]  # lượt chat khác không đụng repo theo kế hoạch
+            if busy and d.get("new", True):
+                return tr("Đang có {v} task chạy — đợi xong (hoặc Ctrl+K huỷ) rồi hẵng nhờ agent sửa git",
+                          v=len(busy)), "warn"
+            ok, msg = await self.app.orch.git_agent(who, str(d.get("prompt") or ""), new=bool(d.get("new", True)))
+            if ok:  # hộp log của agent (popover, popup chat) thấy yêu cầu vừa gửi
+                self.app._queue({"k": "log", "task": None, "agent": who,
+                                 "line": tr("› bạn: {text}", text=str(d.get("prompt") or "").strip())})
+            return msg, "ok" if ok else "warn", {"agent": who, "started": ok}
         if act == "ai_resolve":
             ok, msg = await self.app.orch.resolve_conflicts(paths or None)
             return msg, "ok" if ok else "warn"

@@ -5560,4 +5560,64 @@ EN: dict[str, str] = {
         'No pull request link yet — push a branch (not main) to GitHub/GitLab first',
     'mở link tạo/xem Pull Request · Merge Request của nhánh vừa push':
         'open the create/view pull request · merge request link for the branch you just pushed',
+    'Gõ việc git muốn nhờ agent làm trước (vd: rebase lên main)':
+        'Type the git task for the agent first (e.g. rebase onto main)',
+    'Thư mục dự án chưa phải git repo':
+        'The project folder is not a git repo yet',
+    '🤖 {agent} đang làm: {v}':
+        '🤖 {agent} is working on: {v}',
+    'Đang có {v} task chạy — đợi xong (hoặc Ctrl+K huỷ) rồi hẵng nhờ agent sửa git':
+        '{v} task(s) running — wait for them (or Ctrl+K to cancel) before asking an agent to change git',
+    'Nhờ agent làm việc Git':
+        'Ask an agent to do Git work',
+    '🤖 Nhờ agent làm việc Git':
+        '🤖 Ask an agent to do Git work',
+    'Nhờ agent làm gì với git? vd: rebase nhánh này lên main rồi gỡ xung đột':
+        'What should the agent do with git? e.g. rebase this branch onto main and resolve conflicts',
+    'Nhắn tiếp cho {agent}… (⌘Enter gửi)':
+        'Reply to {agent}… (⌘Enter to send)',
+    'Cuộc mới':
+        'New chat',
+    'Bắt đầu cuộc mới (prompt kèm trạng thái git mới nhất)':
+        'Start a new chat (the prompt includes the latest git state)',
+    'Mở chat đầy đủ với agent':
+        'Open the full chat with the agent',
+    '⏳ đang làm…':
+        '⏳ working…',
+    'Agent chạy lệnh git ngay trong repo. Không push trừ khi bạn bảo; HEAD cũ lưu ở refs/ateam/before-agent.':
+        "The agent runs git right in the repo. It won't push unless you ask; the old HEAD is saved at refs/ateam/before-agent.",
+    'Đang giao việc cho {agent}…':
+        'Handing the task to {agent}…',
+    'gửi':
+        'send',
+    'nhờ agent':
+        'ask agent',
+    'Rebase lên main':
+        'Rebase onto main',
+    'Fetch rồi rebase nhánh hiện tại lên origin/main (hoặc nhánh mặc định). Có xung đột thì gỡ, giữ ý của cả hai bên.':
+        'Fetch, then rebase the current branch onto origin/main (or the default branch). Resolve any conflicts, keeping the intent of both sides.',
+    'Gộp commit chưa push':
+        'Squash unpushed commits',
+    'Gộp (squash) các commit chưa push thành một commit, viết lại message cho gọn.':
+        'Squash the unpushed commits into one commit with a clean, concise message.',
+    'Tách commit cuối':
+        'Split last commit',
+    'Tách commit cuối thành vài commit nhỏ theo từng chủ đề thay đổi, mỗi commit một message rõ ràng.':
+        'Split the last commit into smaller commits by topic, each with a clear message.',
+    'Sửa message commit cuối':
+        'Reword last commit',
+    'Viết lại message của commit cuối cho rõ ràng, đúng kiểu commit của repo.':
+        "Rewrite the last commit's message so it is clear and matches the repo's commit style.",
+    'Gỡ xung đột':
+        'Resolve conflicts',
+    'Gỡ mọi xung đột đang có rồi tiếp tục merge/rebase.':
+        'Resolve all current conflicts, then continue the merge/rebase.',
+    'Bỏ commit cuối, giữ thay đổi':
+        'Undo last commit, keep changes',
+    'Bỏ commit cuối nhưng giữ nguyên thay đổi trong thư mục làm việc.':
+        'Undo the last commit but keep its changes in the working tree.',
+    'Dọn nhánh đã merge':
+        'Clean up merged branches',
+    'Liệt kê rồi xoá các nhánh local đã merge vào main (không đụng main/master và nhánh hiện tại).':
+        'List and delete local branches already merged into main (never main/master or the current branch).',
 }
