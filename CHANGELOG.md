@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.64.0 — 09/12/2026
+
+### Nhờ agent làm việc Git, mở vào thẳng Lưới, chuyển dự án nhanh
+
+- **Popover Git: 🤖 Nhờ agent làm việc Git** (web, nút 🤖 hoặc phím `a` trong popover 🌿): chọn agent, gõ yêu cầu hoặc
+  bấm mẫu (rebase lên main, gộp commit chưa push, tách / sửa message commit cuối, gỡ xung đột, dọn nhánh đã merge…);
+  output chạy ngay trong popover, nhắn tiếp cùng phiên CLI. Trước mỗi lượt lưu HEAD vào `refs/ateam/before-agent`
+  để quay lại; chặn khi đang có task chạy, ẩn ở chế độ chỉ xem.
+- **Web mở vào thẳng tab 🔲 Lưới** (trước là Bảng việc); trang Lưới bỏ ô nhập trưởng nhóm (gõ `/` ngoài ô terminal
+  vẫn mở tạm). ⛶ Toàn màn hình giữ thanh bên dạng cột icon (thấy vòng hạn mức), thoát ra trả lại trạng thái cũ.
+- **Chuyển dự án khi thanh bên thu gọn**: ô chữ viết tắt dự án (vd `AT`) dưới nút thu gọn mở bảng chọn dự án;
+  phím **Alt+O** mở bảng chọn ở mọi chế độ.
+
 ## 0.63.0 — 19/11/2026
 
 ### Link Pull Request / Merge Request sau khi push
