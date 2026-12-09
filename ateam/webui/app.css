@@ -1758,9 +1758,13 @@ body.g-resizing-x .gterm, body.g-resizing-y .gterm { pointer-events: none; }
 .gopt small { display: block; font: 11px var(--mono); color: var(--muted); margin-top: 2px; }
 .gplace { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .gplace .gopt { margin: 0; }
-/* ⛶ Toàn màn hình: ẩn thanh bên + ô nhập, lưới chiếm cả cửa sổ */
-html.grid-full .app { grid-template-columns: 1fr; }
-html.grid-full .side, html.grid-full .top, html.grid-full .composer, html.grid-full .tdfab, html.grid-full .gfab { display: none; }
+/* ⛶ Toàn màn hình: ẩn thanh trên + nút nổi; thanh bên giữ dạng cột icon (grid.js thêm .side-min) để vẫn xem vòng hạn mức.
+   Màn hẹp thanh bên là dải ngang trên cùng → ẩn hẳn cho lưới đủ chỗ */
+html.grid-full .top, html.grid-full .composer, html.grid-full .tdfab, html.grid-full .gfab { display: none; }
+@media (max-width: 900px) {
+  html.grid-full .app { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+  html.grid-full .side { display: none; }
+}
 @media (max-width: 900px) {
   .ggrid { flex-direction: column; overflow: auto; }
   .ggutter { display: none; }

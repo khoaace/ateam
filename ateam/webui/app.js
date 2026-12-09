@@ -4,7 +4,7 @@
 const S = {
   T: {}, commands: [], agentNames: [], meta: {}, prefs: {}, state: null, ws: null, connected: false, retry: 0,
   pending: {}, refSeq: 0, branches: null, branchesAt: 0,
-  view: "board", goalFilter: null, board: "list", fold: {}, openTask: null, drawerTab: "log", openJob: null,
+  view: "grid", goalFilter: null, board: "list", fold: {}, openTask: null, drawerTab: "log", openJob: null,
   expanded: new Set(), editing: null, rejecting: false,
   logs: [], agentLogs: {}, jobLines: {}, scripts: null, scriptsAt: 0,
   live: {}, full: {}, ptys: {},  // live: dòng cuối của task đang chạy (tin "live"); full: prompt/kết quả đã tải của task
@@ -160,6 +160,7 @@ function onHello(m) {
   if (S.openTask != null) loadLog(S.openTask);
   if (S.openJob != null) loadJob(S.openJob);
   for (const name of S.agentNames) loadAgentTail(name);
+  if (first && S.view === "grid" && window.GridView) GridView.show();  // trang mở đầu: dựng Lưới khi đã có chữ
   if (first && m.needs_setup && window.Setup) Setup.open(true);  // lần đầu dùng ateam: wizard thiết lập
   if (first) {  // vừa chạy lại ở chế độ từ xa (remoteRestart): mở lại popup để quét mã QR
     let ph = null;
@@ -2301,7 +2302,7 @@ input.addEventListener("blur", () => setTimeout(() => {
 
 /* ------------------------------------------------------------------ hành động (bấm) */
 const VIEWS = ["board", "team", "grid", "term", "git", "code", "todo", "notes", "dash", "custom", "skills", "api"];
-const NO_COMPOSER = new Set(["code", "git", "todo", "notes", "api", "dash"]);
+const NO_COMPOSER = new Set(["grid", "code", "git", "todo", "notes", "api", "dash"]);  // Lưới: gõ thẳng vào từng ô CLI
 function syncComposer() {
   const off = NO_COMPOSER.has(S.view) && !S.peek;
   $(".composer").classList.toggle("hidden", off);
@@ -2319,7 +2320,7 @@ function setView(v) {
   });
   $$(".view").forEach((s) => s.classList.toggle("hidden", s.id !== "view-" + v));
   S.peek = false;
-  syncComposer();  // Code / Git / To-do / Ghi chú / API / Thống kê không dùng ô nhập: ẩn cho rộng chỗ (gõ "/" hiện lại)
+  syncComposer();  // Lưới / Code / Git / To-do / Ghi chú / API / Thống kê không dùng ô nhập: ẩn cho rộng chỗ (gõ "/" hiện lại)
   render();
   if (v === "term" && S.openJob != null && prev !== "term") loadJob(S.openJob);
   if (v === "term") tsAttach().then(() => {
@@ -2340,7 +2341,7 @@ function setView(v) {
   if (v === "api" && window.ApiView) ApiView.show();
   if (prev === "api" && v !== "api" && window.ApiView) ApiView.hide();
   if (v === "grid" && window.GridView) GridView.show();
-  if (prev === "grid" && v !== "grid") document.documentElement.classList.remove("grid-full");
+  if (prev === "grid" && v !== "grid" && window.GridView) GridView.setFull(false);
 }
 const ACTIONS = {
   "send": () => submit(),
@@ -2497,4 +2498,5 @@ setInterval(() => {
 }, 1000);
 
 autosize();
+setView("grid");  // mở app vào thẳng tab 🔲 Lưới (gắn phiên khi WebSocket mở — GridView.reset)
 connect();
