@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.64.2 — 10/12/2026
+
+- **Không còn treo khi tắt app ngay sau khi gửi mục tiêu** (Python 3.11): lỗi của asyncio — huỷ đúng lúc đang tạo
+  tiến trình con (vd `git` chụp điểm khôi phục) thì chờ mãi. ateam vá lỗi này khi khởi động; test
+  `test_web_input_mode_runs_custom_workflow` hết treo.
+
 ## 0.64.1 — 10/12/2026
 
 ### Cập nhật theo claude 2.1.337, agy 1.5.27, opencode 2.5.0

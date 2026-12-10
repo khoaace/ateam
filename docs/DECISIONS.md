@@ -265,3 +265,15 @@ merge / từ chối / chạy lại đóng shell và gỡ worktree trước — m
 Người dùng chọn vị trí (cột trái, cạnh lệnh `!`), tự mở shell lần đầu vào tab, `/term`, ⌨ Chạy trong shell, shell ở
 worktree task (25/10/2026).
 **Xem lại nếu**: muốn shell còn lại sau khi mở lại ateam (cần tmux / tiến trình nền riêng), hoặc chuyển shell sang Lưới.
+
+## 24. Vá asyncio ≤ 3.11 khi huỷ lúc đang tạo tiến trình con, thay vì né ở từng chỗ gọi
+
+**Lý do**: đóng vòng lặp (`asyncio.run`, aiohttp, Textual) huỷ mọi task cùng lúc, kể cả task `_connect_pipes` nội bộ
+của transport. Asyncio đóng transport (kill tiến trình) rồi chờ `transp._wait()`, nhưng Python 3.11 chỉ trả kết quả cho
+người chờ khi mọi pipe đã nối và đã đóng; pipe chưa kịp nối thì chờ mãi. Gặp thật ở checkpoint (`git` chạy nền ngay
+sau khi gửi mục tiêu): test `test_web_input_mode_runs_custom_workflow` treo, tắt `ateam web`/TUI cũng có thể treo. Lỗi
+nằm trong thư viện chuẩn nên mọi `create_subprocess_exec` có pipe đều dính; shield ở chỗ gọi không cứu được vì lúc
+đóng vòng lặp task bên trong cũng bị huỷ. `ateam/aiofix.py` bọc `BaseSubprocessTransport._process_exited`: transport đã
+đóng, còn pipe chưa nối → trả mã thoát cho người chờ luôn. Trường hợp bình thường (transport chưa đóng) giữ nguyên;
+bản Python đã sửa thì không còn người chờ nên bản vá không làm gì (10/12/2026).
+**Xem lại nếu**: bỏ hỗ trợ Python ≤ 3.11, hoặc thuộc tính nội bộ (`_exit_waiters`, `_pipes`, `_closed`) đổi tên.
