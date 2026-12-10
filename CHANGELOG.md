@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.64.1 — 10/12/2026
+
+### Cập nhật theo claude 2.1.337, agy 1.5.27, opencode 2.5.0
+
+- **agy**: `agy models` bản mới in dòng "Fetching available models..." trước danh sách — ateam từng nhận nhầm
+  "Fetching" là một model; nay bỏ qua dòng tiến trình. Đọc được định dạng mới `tên<TAB>Tên hiển thị`.
+- **OpenCode**: model mặc định `xai/grok-build-0.1` không còn trong catalog của opencode 2.5 → để trống (dùng model
+  mặc định của opencode; chọn khác bằng `/model opencode`). `CONFIG_VERSION` lên 11: file cấu hình cũ được sao lưu và
+  thay mới.
+- **Claude**: gợi ý model có thêm alias `fable` và `claude-fable-5-2`.
+
 ## 0.64.0 — 09/12/2026
 
 ### Nhờ agent làm việc Git, mở vào thẳng Lưới, chuyển dự án nhanh

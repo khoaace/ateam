@@ -134,7 +134,7 @@ def test_old_global_config_is_upgraded_with_backup(tmp_path, monkeypatch):
         assert list(cfgmod.GLOBAL_DIR.glob("config.v1.*.bak.toml"))
         c = cfgmod.load_config(Path(tmp_path / "proj"))
         assert set(c.agents) == {"claude", "codex", "antigravity", "grok", "opencode"}
-        assert c.agents["grok"].binary == "grok" and c.agents["opencode"].model == "xai/grok-build-0.1"
+        assert c.agents["grok"].binary == "grok" and c.agents["opencode"].model == ""
         # file mặc định vừa ghi phải mang đúng CONFIG_VERSION, không thì lần mở sau lại sao lưu + thay
         assert cfgmod.ensure_global_config() == []
         assert len(list(cfgmod.GLOBAL_DIR.glob("config.v*.bak.toml"))) == 1
@@ -270,6 +270,15 @@ def test_parse_models_from_cli_listing():
     assert parse_models(out, "grok") == ["xai/grok-4.7"]
 
 
+def test_parse_models_agy_listing_with_progress_line():
+    """agy 1.5.27 in dòng tiến trình ra stderr (lẫn vào output qua pty) rồi mỗi model "tên<TAB>Tên hiển thị"."""
+    from ateam.config import parse_models
+    out = ("Fetching available models...\r\ngemini-4-neon-high\tGemini 4 Neon (High)\r\n"
+           "gemini-4-neon-low\tGemini 4 Neon (Low)\r\ngemini-pro-orchestrator\tOrchestrator (Carbon)\r\n"
+           "Loading…\n")
+    assert parse_models(out, binary="agy") == ["gemini-4-neon-high", "gemini-4-neon-low", "gemini-pro-orchestrator"]
+
+
 def test_parse_models_from_json_catalog():
     """`codex debug models`: JSON 1 dòng, bỏ model ẩn; cảnh báo lẫn trước JSON vẫn đọc được."""
     from ateam.config import parse_models, parse_models_json
@@ -303,7 +312,7 @@ def test_catalog_fills_models_and_efforts(tmp_path, monkeypatch):
         assert c.agents["mine"].models == ["a", "b"] and c.agents["mine"].efforts == []
         g = c.agents["grok"]
         assert g.models_command == ["opencode", "models", "--verbose"]
-        assert g.models[:3] == ["xai/grok-5-fast", "xai/grok-4.7", "xai/grok-build-0.1"]
+        assert g.models[:3] == ["xai/grok-5-fast", "xai/grok-4.7", "anthropic/claude-sonnet-5-5"]
         assert g.model_choices()[0] == "xai/custom"
         text = cfgmod.describe_models(c, "grok")
         assert "●xai/custom" in text and "opencode models" in text
@@ -323,7 +332,7 @@ def test_save_setup_only_stores_differences(tmp_path, monkeypatch):
         assert cfgmod.needs_setup()
         cfgmod.save_setup(tmp_path, "codex", {
             "claude": {"enabled": True, "model": "opus", "effort": None},
-            "opencode": {"enabled": False, "model": "xai/grok-build-0.1", "effort": "high"},
+            "opencode": {"enabled": False, "model": "", "effort": "high"},
             "codex": {"enabled": True, "model": None, "effort": None},
         })
         st = cfgmod.load_state()

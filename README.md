@@ -814,7 +814,8 @@ role = "Đọc codebase lớn, viết tài liệu."
   `--reasoning-effort` (low, medium, high, xhigh). Cần `grok login` trước. Khi bị chặn lệnh, grok chỉ kể lại bằng
   lời rồi thoát 0 — ateam nhận ra câu đó và báo task lỗi kèm hướng dẫn bật Toàn quyền. Grok Build chưa có lệnh
   headless xem hạn mức credit, nên `/usage` cộng token & chi phí đã lưu của các phiên grok gần đây (`grok usage`).
-* **OpenCode**: `opencode run --model xai/grok-build-0.1 ...` (chạy được nhiều nhà cung cấp; xem model bằng
+* **OpenCode**: `opencode run ...` — mặc định dùng model mặc định của opencode, chọn khác bằng `/model opencode`
+  (vd `xai/grok-4.7`; chạy được nhiều nhà cung cấp; xem model bằng
   `opencode models`). Toàn quyền thêm `--auto`. Từ bản 0.6, agent `grok` cũ (chạy qua OpenCode) đổi tên thành
   `opencode`; lựa chọn model/effort đã lưu được chuyển theo.
 

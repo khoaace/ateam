@@ -6,7 +6,10 @@ if [ "${@: -1}" = "--help" ]; then
 fi
 if [ ! -t 1 ]; then exit 0; fi
 if [ "${1:-}" = "models" ]; then
-  printf '\033[1mAvailable models:\033[0m\r\n  gemini-3-pro      (default)\r\n  gemini-3-flash\r\n  claude-sonnet-5-5\r\n'
+  # như agy 1.5.27: dòng tiến trình ra stderr (lẫn vào qua pty), mỗi model "tên<TAB>Tên hiển thị"
+  printf 'Fetching available models...\r\n' >&2
+  printf 'gemini-4-neon-high\tGemini 4 Neon (High)\r\ngemini-4-neon-medium\tGemini 4 Neon (Medium)\r\n'
+  printf 'gemini-4-neon-low\tGemini 4 Neon (Low)\r\n\033[1mgemini-pro-orchestrator\033[0m\tOrchestrator (Carbon)\r\n'
   exit 0
 fi
 source "$(dirname "$0")/_common.sh"

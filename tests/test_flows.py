@@ -210,10 +210,11 @@ def test_models_refresh_asks_cli(env, project):
     assert "tìm thấy 6 model" in r.stdout and "xai/grok-5-fast" in r.stdout, r.stdout
     # agy chỉ in khi có terminal -> phải hỏi qua pty
     r = ateam(env, project, "models", "antigravity", "--refresh")
-    assert "gemini-3-pro" in r.stdout and "Available" not in r.stdout, r.stdout
+    assert "gemini-4-neon-high" in r.stdout and "gemini-pro-orchestrator" in r.stdout, r.stdout
+    assert "Fetching" not in r.stdout and "tìm thấy 4 model" in r.stdout, r.stdout
     # lần sau đọc lại từ state.json, không cần hỏi lại
     r = ateam(env, project, "models")
-    assert "xai/grok-5-fast" in r.stdout and "gemini-3-flash" in r.stdout
+    assert "xai/grok-5-fast" in r.stdout and "gemini-4-neon-low" in r.stdout
     assert "claude-opus-5-5" in r.stdout
     # codex: danh mục JSON (`codex debug models`), không lọc theo tên agent, model cũ bị báo
     ateam(env, project, "set", "codex", "--model", "gpt-5.5")

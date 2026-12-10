@@ -240,7 +240,7 @@ def test_tui_setup_screen(env, project, monkeypatch):
             # model hỏi được từ CLI giả lập có sẵn trong bảng chọn; OpenCode đã bỏ thì không có trong CLI
             opts = lambda sid: [v for _, v in scr.query_one(sid, Select)._options]
             assert "opencode" not in opts("#ob-cli-lead") and RESET not in opts("#ob-cli-lead")
-            assert "gemini-3-pro" in opts("#ob-model-ui")
+            assert "gemini-4-neon-high" in opts("#ob-model-ui")
             assert "grok-4.7-build-fast" in opts("#ob-model-test")
             assert scr.query_one("#ob-model-lead", Select).value == "opus"  # mức Tối đa, trưởng nhóm
             # Esc ở dropdown đang mở chỉ đóng dropdown, không lùi bước / đóng wizard

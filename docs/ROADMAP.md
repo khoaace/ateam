@@ -29,6 +29,13 @@ nhưng chưa có báo cáo chạy thật. Cần xác nhận:
       claude-*-thinking / claude-sonnet-4-6 báo "--effort is not supported"; opencode có lại `run --variant`
       (`provider/model#variant` báo "Unexpected server error"), variant không hợp lệ thì bị lờ đi, mức theo model ở
       `opencode models --verbose` → `variants`.
+- [x] Lệnh model/effort/usage (đã thử 09/12/2026: claude 2.1.337, agy 1.5.27, opencode 2.5.0): claude `--model`
+      (alias `fable`/`opus`/`sonnet`), `--effort` low…max, `-p /usage` vẫn đúng; agy `models` in thêm
+      "Fetching available models..." ra stderr và mỗi dòng `tên<TAB>Tên hiển thị` (model `gemini-4-neon-*`,
+      `gemini-4-carbon-*`, `gemini-4-hydrogen-*`, `gemini-pro-orchestrator*`), `--effort` nhận thêm `none`,
+      `-p /usage` vẫn đúng (có thêm lệnh `agy usage [--json]` không cần pty — có thể chuyển sang sau);
+      opencode 2.5 bỏ `models --verbose` và `run --variant` (ateam đã dùng `api model.list` +
+      `--model provider/model#variant`), `xai/grok-build-0.1` không còn trong catalog → mặc định để trống.
 - [ ] `agy --mode accept-edits --print-timeout 0 --effort Y` với model mặc định (không `--model`): đã chạy với
       `--mode plan`, chưa thử sửa file.
 - [ ] Thông báo hết hạn mức thật của từng CLI khớp `LIMIT_RE` và đọc được giờ hồi

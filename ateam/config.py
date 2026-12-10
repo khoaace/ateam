@@ -31,9 +31,9 @@ LEAD_ALIAS = "lead"  # agent của bước workflow = trưởng nhóm hiện t�
 KIND_CODE, KIND_REVIEW, KIND_VERIFY, KIND_GATE = "code", "review", "verify", "gate"
 TASK_KINDS = (KIND_CODE, KIND_REVIEW, KIND_VERIFY, KIND_GATE)
 QUALITY = ("fast", "auto", "strict")  # preset chất lượng của dự án: Nhanh · Trưởng nhóm tự quyết · Chặt chẽ
-CONFIG_VERSION = 10
+CONFIG_VERSION = 11
 PROMPT_FLAGS = ("-p", "--print", "--prompt")
-# hậu tố effort trong tên model (vd agy: gemini-4-argon-medium) — model đã cố định effort
+# hậu tố effort trong tên model (vd agy: gemini-4-neon-medium) — model đã cố định effort
 EFFORT_SUFFIXES = ("minimal", "low", "medium", "high", "xhigh", "max")
 # thang effort từ thấp tới cao: effort không có ở model đang chọn thì đổi sang mức gần nhất trên thang này
 EFFORT_SCALE = ("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
@@ -53,7 +53,7 @@ DEFAULT_CONFIG = """\
 #  Model / effort đổi trong app (/model, /effort) được lưu ở ~/.config/ateam/state.json
 #  và ưu tiên hơn giá trị trong file này. Gõ /model <agent> - để quay về giá trị ở đây.
 # ============================================================
-config_version = 10
+config_version = 11
 
 lead = "claude"              # agent làm trưởng nhóm (lập kế hoạch + review)
 max_parallel = 3             # tổng số task chạy song song tối đa
@@ -166,8 +166,8 @@ max_concurrent = 1
 [agents.opencode]
 # OpenCode — chạy được nhiều nhà cung cấp (xAI, OpenAI, Anthropic…). Danh sách model: opencode models
 command = ["opencode", "run", "{prompt}"]
-model = "xai/grok-build-0.1"
-effort = ""                  # OpenCode gọi là "variant"; mức hợp lệ tuỳ model (opencode models --verbose)
+model = ""                   # "" = model mặc định của opencode; vd "xai/grok-4.7" (dạng nhà-cung-cấp/model)
+effort = ""                  # OpenCode gọi là "variant"; mức hợp lệ tuỳ model (2.x: --model nhà-cung-cấp/model#variant)
 model_args = ["--model", "{model}"]
 effort_args = ["--variant", "{effort}"]
 efforts = ["low", "medium", "high", "xhigh", "max"]
@@ -182,8 +182,8 @@ max_concurrent = 1
 # `models` / `efforts` / `models_command`. Model chỉ là gợi ý: /model vẫn nhận tên bất kỳ.
 CATALOG: dict[str, dict] = {
     "claude": {
-        "models": ["opus", "sonnet", "haiku", "opusplan", "claude-opus-5-5", "claude-sonnet-5-5",
-                   "claude-haiku-5-5", "claude-fable-5-1"],
+        "models": ["opus", "sonnet", "haiku", "fable", "opusplan", "claude-opus-5-5", "claude-sonnet-5-5",
+                   "claude-haiku-5-5", "claude-fable-5-2", "claude-fable-5-1"],
         "efforts": ["low", "medium", "high", "xhigh", "max"],
         "usage_command": ["claude", "-p", "/usage"],  # % phiên / tuần đã dùng + giờ hồi (không gọi model)
     },
@@ -205,7 +205,7 @@ CATALOG: dict[str, dict] = {
         "models_command": ["grok", "models"],  # "  * grok-4.7 (default)" / "  - grok-4.6"
     },
     "opencode": {
-        "models": ["xai/grok-build-0.1", "xai/grok-4.7"],
+        "models": ["xai/grok-4.7", "anthropic/claude-sonnet-5-5"],
         "efforts": ["low", "medium", "high", "xhigh", "max"],
         "models_command": ["opencode", "models", "--verbose"],  # kèm "variants" (effort) của từng model
         "usage_command": ["opencode", "stats", "--days", "7"],  # token & chi phí 7 ngày qua
@@ -452,6 +452,8 @@ def parse_models(output: str, filt: str = "", *, binary: str = "") -> list[str]:
         line = line.strip().lstrip("-*•").strip()
         if not line or line.endswith(":") or line.startswith("#") or re.match(r"[\w ]+:\s", line):
             continue  # tiêu đề / dòng "Default model: grok-4.7"
+        if line.endswith(("...", "…")):
+            continue  # dòng tiến trình: agy 1.5 in "Fetching available models..." (stderr, lẫn vào qua pty)
         tok = line.split()[0]
         if Path(binary).name == "grok" and not tok.startswith("grok-"):
             continue
@@ -530,7 +532,7 @@ class AgentConfig:
         m = (model if model is not None else self.model) or ""
         e = self.current_effort(m, effort)
         m = self.split_effort(m, e)[0]
-        if e and m.endswith("-" + e) and len(m) > len(e) + 1:  # agy: gemini-4-argon-high -> "gemini-4-argon · high"
+        if e and m.endswith("-" + e) and len(m) > len(e) + 1:  # agy: gemini-4-neon-high -> "gemini-4-neon · high"
             m = m[:-len(e) - 1]
         return f"{m or tr('mặc định')}" + (f" · {e}" if e else "")
 
@@ -543,7 +545,7 @@ class AgentConfig:
         if m in self.model_efforts:
             return list(self.model_efforts[m])
         if Path(self.binary).name == "agy" and m:
-            # agy: effort nằm trong tên model (gemini-4-argon-low/-medium/-high); model không có biến thể
+            # agy: effort nằm trong tên model (gemini-4-neon-low/-medium/-high); model không có biến thể
             # (claude-*-thinking, claude-sonnet-4-6) báo "--effort is not supported" (đã thử agy 1.4.2)
             stem, _, tail = m.rpartition("-")
             if tail not in EFFORT_SUFFIXES:
@@ -572,7 +574,7 @@ class AgentConfig:
         return nearest_effort(effort, allowed)
 
     def current_effort(self, model: str | None = None, effort: str | None = None) -> str:
-        """Effort thật đang dùng — gồm cả effort nằm trong tên model của agy (gemini-4-argon-medium -> medium)."""
+        """Effort thật đang dùng — gồm cả effort nằm trong tên model của agy (gemini-4-neon-medium -> medium)."""
         m = self.model if model is None else model
         if self.opencode_major is not None and self.opencode_major >= 2:
             base, _, embedded = m.partition("#")
@@ -589,7 +591,7 @@ class AgentConfig:
         return ([self.model] if self.model and self.model not in self.models else []) + self.models
 
     def split_effort(self, model: str, effort: str) -> tuple[str, str]:
-        """Model có sẵn effort trong tên (agy: gemini-4-argon-medium) mà vẫn thêm --effort thì CLI báo
+        """Model có sẵn effort trong tên (agy: gemini-4-neon-medium) mà vẫn thêm --effort thì CLI báo
         "conflicts with --effort": đổi sang biến thể đúng effort nếu có trong danh sách model, bỏ cờ effort."""
         if self.opencode_major is not None and self.opencode_major >= 2:
             base, _, embedded = model.partition("#")

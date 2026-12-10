@@ -72,7 +72,7 @@ giờ); test đặt sẵn trong `tests/conftest.py`.
 
 | Khoá | Mặc định | Ý nghĩa |
 | --- | --- | --- |
-| `config_version` | `8` | Phiên bản file; thấp hơn `CONFIG_VERSION` thì được nâng cấp |
+| `config_version` | `11` | Phiên bản file; thấp hơn `CONFIG_VERSION` thì được nâng cấp |
 | `lead` | `"claude"` | Agent làm trưởng nhóm |
 | `max_parallel` | `3` | Tổng số task chạy cùng lúc |
 | `approve_plan` | `true` | Kế hoạch (và task bổ sung sau review) ở `draft`, chờ `/go` |
@@ -171,7 +171,7 @@ Mỗi bước:
 | `effort`, `model` | `""` | Riêng cho task của bước này (không bị lọc như effort trưởng nhóm đặt) |
 | `type` | `"code"` | `"code"` làm việc; `"review"` agent xem diff của các bước nó chờ, tự sửa lỗi nhỏ, giao lỗi lớn cho tác giả; `"verify"` ateam chạy lệnh `[verify]` một lần trên kết quả gộp của các bước nó chờ, fail mới gọi `agent` của bước sửa (chưa đặt lệnh → bước xong ngay); `"gate"` ⏸ bước chờ người dùng duyệt (không gọi agent, `agent` bỏ qua): Tiếp tục / Dừng / góp ý để các bước nó chờ làm lại, `ateam flow -y` tự duyệt. Workflow không bị thêm/bớt bước theo `quality` |
 
-## Mặc định của 5 agent (config_version 9)
+## Mặc định của 5 agent (config_version 11)
 
 | Agent | command | model_args / effort_args | efforts | fallback |
 | --- | --- | --- | --- | --- |
@@ -179,7 +179,7 @@ Mỗi bước:
 | `codex` | `codex exec --sandbox workspace-write --skip-git-repo-check {prompt}` | `-m` / `-c model_reasoning_effort="…"` | low…ultra | claude |
 | `antigravity` | `agy --mode accept-edits --print-timeout 0 -p {prompt}` (pty) | `--model` / `--effort` | low…max | claude, codex |
 | `grok` | `grok --permission-mode auto --deny Bash -p {prompt}` (Grok Build CLI; `acceptEdits` ở chế độ `-p` chặn cả sửa file) | `-m` / `--reasoning-effort` | low, medium, high, xhigh | codex |
-| `opencode` | `opencode run {prompt}`, model `xai/grok-build-0.1` | `--model` / `--variant` (1.x), `--model provider/model#effort` (2.x) | theo catalog từng model | codex |
+| `opencode` | `opencode run {prompt}`, model `""` (mặc định của opencode; vd `xai/grok-4.7`) | `--model` / `--variant` (1.x), `--model provider/model#effort` (2.x) | theo catalog từng model | codex |
 
 **OpenCode 1.x / 2.x.** ateam dò phiên bản bằng `opencode --version` một lần cho mỗi đường dẫn binary trong
 phiên đang chạy, kể cả agent tuỳ chỉnh. Hai mẫu `effort_args = ["--variant", "{effort}"]` và
