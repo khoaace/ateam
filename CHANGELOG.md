@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.64.3 — 23/12/2026
+
+- **Hết ký tự lạ trong ô 🔲 Lưới** (kiểu `[?1;2c`, `]11;rgb:…`, `[12;5R`): CLI hỏi terminal (vị trí con trỏ, thuộc
+  tính thiết bị, màu nền…) và mọi trình xem của ô (từng tab web, điện thoại, TUI) đều tự trả lời, kể cả khi phát lại
+  bộ đệm lúc mở lại tab hay nối lại sau khi máy ngủ — trả lời thừa bị CLI coi là phím gõ. Nay mỗi truy vấn chỉ nhận một
+  trả lời, gửi về đúng ô đã hỏi (không còn bị "gửi tới tất cả" đẩy sang ô khác); trả lời thừa hoặc quá hạn bị bỏ.
+
 ## 0.64.2 — 10/12/2026
 
 - **Không còn treo khi tắt app ngay sau khi gửi mục tiêu** (Python 3.11): lỗi của asyncio — huỷ đúng lúc đang tạo
