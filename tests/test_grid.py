@@ -452,3 +452,57 @@ def test_web_grid_is_start_page_and_full_keeps_sidebar():
     assert "html.grid-full .side," not in css
     assert re.search(r"@media \(max-width: 900px\) \{\s*html\.grid-full \.app[^}]*\}\s*html\.grid-full \.side \{ display: none; \}", css)
     assert "GridView.setFull(false)" in js
+
+
+def test_queries_answer_once():
+    """Truy vấn terminal (DA1, vị trí con trỏ, OSC 11…) chỉ nhận một trả lời; trả lời thừa / quá hạn bị bỏ."""
+    from ateam.grid import REPORT_TTL, Queries, split_reports
+    q = Queries()
+    q.feed(b"chu\x1b[c\x1b]11;?\x07\x1b[6n\x1b[0m", 0.0)
+    assert q.take("da1", 1.0) and not q.take("da1", 1.0)  # tab web thứ hai cũng trả lời → bỏ
+    assert q.take("osc11", 1.0) and q.take("cpr", 1.0) and not q.take("cpr", 1.0)
+    q.feed(b"\x1b[>c", 0.0)
+    assert not q.take("da2", REPORT_TTL + 1)  # quá hạn
+    q.feed(b"abc\x1b[", 5.0)  # truy vấn bị cắt giữa hai chunk
+    q.feed(b"?u", 5.0)
+    q.feed(b"\x1b[0m\x1b[1;2H", 5.0)  # không phải truy vấn, không đếm hai lần phần dư
+    assert q.take("kitty", 5.0) and not q.take("kitty", 5.0)
+    parts = split_reports(b"ab\x1b[?1;2c\x1b[12;5R\x1b]11;rgb:1e1e/1e1e/1e1e\x1b\\cd\x1b[A")
+    assert parts == [(None, b"ab"), ("da1", b"\x1b[?1;2c"), ("cpr", b"\x1b[12;5R"),
+                     ("osc11", b"\x1b]11;rgb:1e1e/1e1e/1e1e\x1b\\"), (None, b"cd\x1b[A")]
+
+
+def test_grid_hub_drops_stray_reports(env, project, monkeypatch):
+    """Nhiều trình xem cùng trả lời một truy vấn / phát lại output cũ: CLI chỉ nhận một trả lời, gửi-tất-cả
+    không đẩy trả lời sang ô khác — trước đây thừa ra thành ký tự lạ trong ô."""
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setenv("SHELL", "/bin/sh")
+    importlib.reload(importlib.import_module("ateam.config"))
+    from ateam.config import ensure_global_config, load_config
+    from ateam.grid import SHELL, GridHub
+    ensure_global_config()
+    cfg = load_config(project)
+
+    async def main():
+        hub = GridHub(project, lambda: cfg, lambda a: None)
+        a, _ = await hub.add(SHELL)
+        b, _ = await hub.add(SHELL)
+        got = {a: [], b: []}
+        for cid in (a, b):
+            sess = hub.terms[cid].session
+            orig = sess.write
+            sess.write = lambda data, orig=orig, cid=cid: (got[cid].append(data), orig(data))
+        hub.bcast = True
+        hub.write(a, b"\x1b[?62;22c")  # không ai hỏi
+        assert got == {a: [], b: []}
+        hub.write(a, b"printf '\\033[c'\r")
+        assert await _until(lambda: b"\x1b[c" in bytes(hub.terms[a].buf).replace(b"'\\033[c'", b""))
+        got[a].clear(); got[b].clear()
+        hub.write(a, b"\x1b[?1;2c")  # trình xem 1
+        hub.write(a, b"\x1b[?1;2c")  # trình xem 2 / phát lại
+        assert got[a] == [b"\x1b[?1;2c"] and got[b] == []
+        hub.write(a, b"x")  # phím gõ vẫn đi cả nhóm
+        assert got[a][-1] == b"x" and got[b] == [b"x"]
+        hub.shutdown()
+    asyncio.run(main())
