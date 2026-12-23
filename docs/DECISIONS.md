@@ -277,3 +277,16 @@ nằm trong thư viện chuẩn nên mọi `create_subprocess_exec` có pipe đ�
 đóng, còn pipe chưa nối → trả mã thoát cho người chờ luôn. Trường hợp bình thường (transport chưa đóng) giữ nguyên;
 bản Python đã sửa thì không còn người chờ nên bản vá không làm gì (10/12/2026).
 **Xem lại nếu**: bỏ hỗ trợ Python ≤ 3.11, hoặc thuộc tính nội bộ (`_exit_waiters`, `_pipes`, `_closed`) đổi tên.
+
+## 25. Lưới: lọc trả lời truy vấn terminal ở `GridHub.write`, mỗi truy vấn đúng một trả lời
+
+**Lý do**: CLI (Claude Code, Codex/crossterm…) hỏi terminal — vị trí con trỏ (`CSI 6n`), thuộc tính thiết bị
+(`CSI c`), màu nền (`OSC 11;?`), cờ bàn phím kitty (`CSI ?u`)… Mỗi trình xem của một ô (mọi tab web, cả điện thoại;
+TUI) là một terminal riêng và đều tự trả lời, kể cả khi phát lại bộ đệm cũ (mở lại tab, WebSocket nối lại sau khi máy
+ngủ) — xterm.js / `vterm` trả lời lại mọi truy vấn trong output cũ. Trả lời thừa đến lúc CLI không chờ thì bị coi là
+phím gõ: ô nhập hiện `[?1;2c`, `]11;rgb:…`; bật "gửi tới tất cả" thì còn bị đẩy sang mọi ô. Trình duyệt không phân
+biệt được trả lời tự động với phím gõ (`onData` gộp cả hai), nên server đếm truy vấn trong output (`grid.Queries`) và
+chỉ cho qua một trả lời cho mỗi truy vấn còn mới (≤ `REPORT_TTL` giây), chỉ về ô đã hỏi. Không chặn ở trình duyệt
+(chỉ ô đang focus trả lời) vì CLI chờ trả lời sẽ treo / báo lỗi khi ô không focus (23/12/2026).
+**Xem lại nếu**: CLI dùng truy vấn mới mà `_REPORTS` chưa nhận (trả lời đi qua như phím gõ — vô hại như trước), hoặc
+phím có mã trùng trả lời (Shift+F3 = `CSI 1;2R` giống vị trí con trỏ) bị nuốt.

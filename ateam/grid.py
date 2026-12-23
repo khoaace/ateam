@@ -420,6 +420,86 @@ class Attention:
         return [(kind, re.sub(r"[\x00-\x1f\x7f]", " ", text).strip()[:200])]
 
 
+REPORT_TTL = 10.0         # trả lời truy vấn terminal muộn hơn chừng này sau truy vấn thì bỏ
+_Q_CSI = re.compile(rb"\x1b\[([?>=]?)([\d;]*)(\$?)([a-zA-Z])")
+_Q_OSC = re.compile(rb"\x1b\]((?:10|11|12|4;\d+));\?(?:\x07|\x1b\\)")
+_Q_DCS = re.compile(rb"\x1bP\$q")
+_Q_TAIL = re.compile(rb"\x1b(?:\[[\d;?>=$]*|\][^\x07\x1b]{0,64}\x1b?|P\$?)?$")  # truy vấn bị cắt ở cuối chunk
+_REPORTS = re.compile(
+    rb"(?P<cpr>\x1b\[\??\d+;\d+(?:;\d+)?R)|(?P<dsr>\x1b\[0n)|(?P<da1>\x1b\[\?[\d;]*c)|(?P<da2>\x1b\[>[\d;]*c)"
+    rb"|(?P<da3>\x1bP!\|[0-9A-Fa-f]*\x1b\\)|(?P<win>\x1b\[[3-9];\d+;\d+t)|(?P<decrqm>\x1b\[\??\d+;\d+\$y)"
+    rb"|(?P<kitty>\x1b\[\?\d+u)|(?P<xtver>\x1bP>\|[^\x1b]*\x1b\\)|(?P<decrqss>\x1bP[01]\$r[^\x1b]*\x1b\\)"
+    rb"|\x1b\](?P<osc>10|11|12|4;\d+);[^\x07\x1b?][^\x07\x1b]*(?:\x07|\x1b\\)")
+
+
+class Queries:
+    """Truy vấn terminal CLI gửi ra (vị trí con trỏ, thuộc tính thiết bị, màu nền OSC 11…) chưa được trả lời.
+    Mỗi trình xem (mọi tab web, TUI) là một terminal riêng và đều tự trả lời — cả khi phát lại output cũ lúc mở
+    lại tab / nối lại WebSocket. Trả lời thừa đến lúc CLI không chờ thì hiện thành ký tự lạ (`^[[?62;22c`,
+    `]11;rgb:…`) trong ô nhập, nên chỉ cho qua đúng một trả lời cho mỗi truy vấn còn mới (DECISIONS #25)."""
+
+    def __init__(self):
+        self.pend = b""
+        self.asked: dict[str, list] = {}  # loại -> lúc hỏi (cũ trước)
+
+    def feed(self, data: bytes, now: float) -> None:
+        data, self.pend = self.pend + data, b""
+        for m in _Q_CSI.finditer(data):
+            pre, par, dollar, fin = m.group(1), m.group(2), m.group(3), m.group(4)
+            kind = None
+            if dollar and fin == b"p":
+                kind = "decrqm"
+            elif fin == b"n" and par == b"6":
+                kind = "cpr"
+            elif fin == b"n" and par == b"5" and not pre:
+                kind = "dsr"
+            elif fin == b"c" and par in (b"", b"0"):
+                kind = {b"": "da1", b">": "da2", b"=": "da3"}.get(pre)
+            elif fin == b"t" and not pre and par in (b"14", b"16", b"18"):
+                kind = "win"
+            elif fin == b"u" and pre == b"?" and not par:
+                kind = "kitty"
+            elif fin == b"q" and pre == b">" and par in (b"", b"0"):
+                kind = "xtver"
+            if kind:
+                self._ask(kind, now)
+        for m in _Q_OSC.finditer(data):
+            self._ask("osc" + m.group(1).split(b";")[0].decode(), now)
+        for _ in _Q_DCS.finditer(data):
+            self._ask("decrqss", now)
+        tail = _Q_TAIL.search(data[-80:])
+        if tail:
+            self.pend = tail.group(0)
+
+    def _ask(self, kind: str, now: float) -> None:
+        q = self.asked.setdefault(kind, [])
+        q.append(now)
+        del q[:-16]
+
+    def take(self, kind: str, now: float) -> bool:
+        """Có truy vấn `kind` đang chờ trả lời: nhận trả lời này (gạch truy vấn cũ nhất)."""
+        q = [t for t in self.asked.get(kind, []) if now - t <= REPORT_TTL]
+        ok = bool(q)
+        self.asked[kind] = q[1:]
+        return ok
+
+
+def split_reports(data: bytes) -> list:
+    """Tách input thành [(loại trả lời | None, byte)] — None = phím gõ / dán của người dùng."""
+    out, pos = [], 0
+    for m in _REPORTS.finditer(data):
+        if m.start() > pos:
+            out.append((None, data[pos:m.start()]))
+        kind = m.lastgroup
+        if kind == "osc":
+            kind = "osc" + m.group("osc").split(b";")[0].decode()
+        out.append((kind, m.group(0)))
+        pos = m.end()
+    if pos < len(data):
+        out.append((None, data[pos:]))
+    return out
+
+
 class Term:
     """CLI của một ô: phiên pty + output gần nhất."""
 
@@ -429,6 +509,7 @@ class Term:
         self.buf = bytearray()
         self.rc: int | None = None
         self.attn = Attention(guess)
+        self.queries = Queries()
         self.idle_h: asyncio.TimerHandle | None = None
 
     @property
@@ -600,6 +681,7 @@ class GridHub:
 
         def on_data(b: bytes) -> None:
             t.keep(b)
+            t.queries.feed(b, time.monotonic())  # trước _emit: TUI trả lời ngay trong lúc nhận
             self._emit(cid, "data", b)
             tell(t.attn.feed(b, time.monotonic()))
             if t.attn.turn is not None:
@@ -634,15 +716,26 @@ class GridHub:
         return ""
 
     def write(self, cid: str, data: bytes) -> None:
-        """Phím gõ ở ô `cid`; đang "gửi tới tất cả" (và ô này nằm trong nhóm) thì gửi cho cả nhóm."""
+        """Phím gõ ở ô `cid`; đang "gửi tới tất cả" (và ô này nằm trong nhóm) thì gửi cho cả nhóm. Trả lời truy vấn
+        terminal lẫn trong input chỉ về ô `cid`, mỗi truy vấn một lần (`Queries`)."""
         cell = self.layout.cell(cid)
         targets = [c.id for c in self.layout.cells() if c.bcast] if self.bcast and cell and cell.bcast else [cid]
         now = time.monotonic()
+        src = self.terms.get(cid)
+        typed = b""
+        for kind, part in split_reports(data):
+            if kind is None:
+                typed += part
+            elif src and src.alive and src.queries.take(kind, now):
+                src.session.write(part)  # trả lời truy vấn: chỉ về ô đã hỏi, không gửi cả nhóm
+            # trả lời thừa (trình xem thứ hai, phát lại output cũ) → bỏ
+        if not typed:
+            return
         for x in targets:
             t = self.terms.get(x)
             if t and t.alive:
-                t.attn.typed(data, now)
-                t.session.write(data)
+                t.attn.typed(typed, now)
+                t.session.write(typed)
 
     def resize(self, cid: str, rows: int, cols: int) -> None:
         t = self.terms.get(cid)

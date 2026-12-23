@@ -6266,10 +6266,8 @@ class TeamApp(App):
         if scr is None:
             t = self.grid.terms.get(cid)
 
-            def reply(b: bytes, cid=cid) -> None:  # trả lời truy vấn của CLI (vị trí con trỏ…)
-                t2 = self.grid.terms.get(cid)
-                if t2 and t2.alive:
-                    t2.session.write(b)
+            def reply(b: bytes, cid=cid) -> None:  # trả lời truy vấn của CLI (vị trí con trỏ…) — qua bộ lọc
+                self.grid.write(cid, b)               # của GridHub: phát lại bộ đệm cũ không trả lời lần nữa
             scr = self.grid_screens[cid] = vterm.Screen(24, 80, reply=reply)
             if t and t.buf:
                 scr.feed(bytes(t.buf))
