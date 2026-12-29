@@ -327,6 +327,9 @@ không có chế độ tương tác nên không thêm được). `grid.py`:
   where)` với `where ∈ WHERE` (`center` đổi chỗ, `left/right` cột mới cạnh ô đích, `top/bottom` chèn vào cột đích);
   `apply(preset)` xếp lại theo `PRESET_SHAPES` (stack, cols2, auto, lead, row). Lưu `.ateam/grid.json` (ghi atomic)
   — mở lại ateam thì ô hiện "chưa mở", Enter/⟲ mới chạy CLI (tiếp tục phiên nếu `resume`).
+- `Cell.cwd`: ô mở ở thư mục khác ("" = dự án) — popup Thêm agent có ô "Thư mục" (`projects.folder_choices`: thư mục
+  dự án, `grid_dirs` từng mở, dự án gần đây, gõ đường dẫn → thư mục con; `resolve_dir` kiểm tra). Ô ngoài dự án không
+  `--resume` (phiên gần nhất của dự án không có ở thư mục đó — `GridHub.other_dir`).
 - `GridHub` dùng chung TUI ↔ web: mỗi ô một `PtySession` + buffer output (256KB) để vẽ lại khi màn hình/tab mới
   gắn vào; `write` với ô `bcast` thì gửi cho mọi ô bật "gửi tất cả"; sự kiện `data|exit|layout` qua `listen()`.
 - TUI (`tui_grid.py`): `TermView` vẽ `vterm.Screen` (giả lập VT100/xterm thuần Python: CSI/SGR/OSC, alt screen,

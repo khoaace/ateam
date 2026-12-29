@@ -15,7 +15,8 @@ Nguồn cấu hình, ưu tiên tăng dần:
    `ateam set`, wizard `/setup`), `lead` (vai trò Trưởng nhóm ở `/setup`), `default_workflow` (chỉ còn đọc: lựa chọn
    chung của bản ≤ 0.52, dùng cho dự án chưa tự chọn — xem `.ateam/state.json` dưới), `lang` (`vi`/`en`, `/lang`, `ateam lang`), `theme` / `accent` (theme Textual và màu nhấn, `/theme`), `vim` (`false` = tắt phím vim ở tab 📝 Code, `/vim off`), `fmt_save` / `autosave` (tab Code của web: format khi lưu, tự lưu — `>Bật/tắt…` trong palette; vắng = tắt), `commit_agent` (agent viết commit message ở tab 🌿 Git, chọn cạnh nút ✨; vắng = trưởng nhóm), `git_tree` (`true` = tab 🌿 Git của TUI hiện file thay đổi theo cây thư mục, phím `t`; web nhớ riêng trong trình duyệt), `code_side_w` (độ rộng cột file tab 📝 Code của TUI do người dùng kéo / `:files N`; vắng = mặc định; web nhớ riêng trong trình duyệt), `notify` (`app` = chỉ toast/chuông trong app, `off` = tắt; vắng = cả thông báo hệ thống/trình duyệt — `/notify`), `approve_plan` / `auto_review` (kiểu làm việc ở `/setup`; chỉ ghi khi khác `true`), `onboarded` (đã qua
    wizard lần đầu; xoá khoá này để hiện lại), `models_found.<tên>` (model hỏi được từ CLI qua `models_command`),
-   `recent_projects` (dự án mở gần đây, tối đa 20, cho `/open`; ghi mỗi lần mở TUI / `ateam web`), và
+   `recent_projects` (dự án mở gần đây, tối đa 20, cho `/open`; ghi mỗi lần mở TUI / `ateam web`), `grid_dirs`
+   (thư mục ngoài dự án từng mở ô 🔲 Lưới, tối đa 10 — gợi ý ở ô "Thư mục" của popup Thêm agent), và
    `<dự án>/.ateam/state.json` → `default_workflow` (workflow chạy khi gõ mục tiêu ở dự án này — F4 / nút cạnh ô nhập, ★
    ở trang Workflows, popup Luồng mặc định, wizard đặt `tinh-nang` khi chọn kiểu "theo quy trình cố định"; `""` = trưởng
    nhóm lập kế hoạch; vắng = theo `default_workflow` chung cũ; workflow đã bị xoá thì bỏ qua), `verify_command` (đặt bằng `/verify` hoặc bước *Lệnh kiểm tra*), `isolation` /

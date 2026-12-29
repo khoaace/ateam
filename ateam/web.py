@@ -187,6 +187,10 @@ def ui_strings() -> dict[str, str]:
         "g_resume_s": tr("--resume phiên chat/task gần nhất của agent"), "g_new_s": tr("CLI mở cuộc trò chuyện mới"),
         "g_place_auto": tr("Theo bố cục"), "g_place_right": tr("Chia ô chọn: phải"),
         "g_place_bottom": tr("Chia ô chọn: dưới"), "g_open": tr("▶ Mở terminal"),
+        "g_dir": tr("Thư mục"), "g_dir_ph": tr("Thư mục dự án — hoặc gõ ~/code/app, ./packages/web, ../app-khac"),
+        "g_dir_proj": tr("thư mục dự án"), "g_dir_grid": tr("đã mở ở Lưới"), "g_dir_recent": tr("dự án gần đây"),
+        "g_dir_none": tr("Không có thư mục nào khớp — Enter vẫn mở đúng đường dẫn đã gõ"),
+        "g_dir_note": tr("Thư mục khác dự án: agent mở phiên mới (phiên gần nhất thuộc dự án này)"),
         "g_shell": tr("⌨ Terminal trống"), "g_shell_s": tr("shell của bạn trong thư mục dự án, không mở agent"),
         "g_default": tr("mặc định"), "g_no_tty": tr("agent tuỳ chỉnh: không mở được ở chế độ tương tác"),
         "g_installed": tr("✓ đã cài"), "g_missing": tr("✗ chưa cài"), "g_bcast_in": tr("Nhận phím khi gửi tất cả"),
@@ -1598,7 +1602,7 @@ class WebApp:
 
     async def grid_op(self, ws: web.WebSocketResponse, d: dict) -> tuple | None:
         """grid_attach (mở mục Lưới: nhận bố cục + output gần nhất của từng ô, rồi output mới), grid_add {agent,
-        model, effort, resume, near, where, rows, cols}, grid_start {id, rows, cols} (mở lại CLI), grid_in {id, data},
+        model, effort, resume, cwd, near, where, rows, cols}, grid_dirs {q} (gợi ý thư mục), grid_start {id, rows, cols} (mở lại CLI), grid_in {id, data},
         grid_size {id, rows, cols}, grid_stop {id}, grid_close {id}, grid_move {src, dst, where}, grid_preset {preset},
         grid_sizes {widths, heights}, grid_bcast {on}, grid_cell {id, bcast}; grid_shell {task, cmd, rows, cols}: ⌨ shell
         rời ở tab Terminal (không vào bố cục), task = mở trong worktree của task đó."""
@@ -1611,6 +1615,9 @@ class WebApp:
                     await self._send(ws, json.dumps({"t": "gpty", "id": cid, "replay": True,
                                                      "data": base64.b64encode(bytes(t.buf)).decode()}))
             return None
+        if op == "grid_dirs":  # gợi ý ô Thư mục của popup Thêm agent (từ xa: chỉ thư mục dự án, như popup Mở folder)
+            items = projects.folder_choices(str(d.get("q") or ""), self.root)
+            return "", "", {"items": [x for x in items if x["kind"] == "current"] if self.remote.enabled else items}
         if self.remote.readonly:
             return tr("Chế độ chỉ xem (--readonly) — không làm được thao tác này"), "warn"
         cid = str(d.get("id") or "")
@@ -1625,6 +1632,7 @@ class WebApp:
             where = str(d.get("where") or "")
             new, err = await g.add(str(d.get("agent") or ""), model=str(d.get("model") or ""),
                                    effort=str(d.get("effort") or ""), resume=d.get("resume", True) is not False,
+                                   cwd=str(d.get("cwd") or ""),
                                    near=str(d.get("near") or "") or None, where=where if where in WHERE else "",
                                    rows=rows, cols=cols)
             return (err, "warn" if not new else "error") if err else ("", "", {"grid_cell": new})

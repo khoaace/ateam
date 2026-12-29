@@ -1789,6 +1789,14 @@ body.g-resizing-x .gterm, body.g-resizing-y .gterm { pointer-events: none; }
 .gopt input { margin-top: 2px; accent-color: var(--accent); }
 .gopt b { display: block; font-size: 13px; }
 .gopt small { display: block; font: 11px var(--mono); color: var(--muted); margin-top: 2px; }
+.gdpicks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; max-height: 92px; overflow: auto; }
+.gdpick { border: 1px solid var(--border); border-radius: var(--radius); padding: 4px 10px; background: var(--surface); color: var(--text); cursor: pointer; font: inherit; font-size: 12px; display: inline-flex; gap: 6px; align-items: baseline; max-width: 100%; }
+.gdpick:hover { border-color: var(--border-strong); }
+.gdpick.on { border-color: var(--accent); background: var(--accent-soft); }
+.gdpick b { font-weight: 600; }
+.gdpick small { font: 11px var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+.gdpick-none { font-size: 12px; color: var(--muted); padding: 4px 2px; }
+.gdpick-note { font-size: 12px; color: var(--review); margin-top: 6px; }
 .gplace { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .gplace .gopt { margin: 0; }
 /* ⛶ Toàn màn hình: ẩn thanh trên + nút nổi; thanh bên giữ dạng cột icon (grid.js thêm .side-min) để vẫn xem vòng hạn mức.

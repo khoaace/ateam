@@ -210,7 +210,8 @@ window.GridView = (() => {
     const cEl = $(`.gcell[data-id="${CSS.escape(c.id)}"]`, el());
     if (!cEl) return;
     const st = c.status === "run" ? [t("g_run"), "run"] : c.status === "exit" ? [t("g_exit", { rc: c.rc }), "exit"] : [t("g_off"), "off"];
-    $(".gmeta", cEl).textContent = (c.lead ? "★ " : "") + (c.label || "");
+    $(".gmeta", cEl).textContent = (c.lead ? "★ " : "") + (c.label || "") + (c.dir ? (c.label ? "  " : "") + "📁 " + c.dir : "");
+    $(".gmeta", cEl).title = c.dir || "";
     $(".gst", cEl).innerHTML = `<i></i>${esc(st[0])}`;
     $(".gst", cEl).className = "gst " + st[1];
     $("[data-g=restart]", cEl).hidden = c.status === "run";
@@ -391,14 +392,17 @@ window.GridView = (() => {
           <button class="gcli" data-agent="${esc(a.name)}">${agentHtml(a.name)}
             <span class="gcli-s">${esc(a.bin)} · ${esc(a.installed ? t("g_installed") : t("g_missing"))}</span>
             <span class="gcli-n">${open[a.name] ? "×" + open[a.name] : ""}</span></button>`).join("")}</div></div>
+        <div><div class="gfl">2 · ${esc(t("g_dir"))}</div>
+          <input class="field one" id="ga-dir" autocomplete="off" spellcheck="false" placeholder="${esc(t("g_dir_ph"))}" value="${esc(opts.dir || "")}">
+          <div class="gdpicks" id="ga-dirs"></div><div class="gdpick-note" id="ga-dir-note" hidden>${esc(t("g_dir_note"))}</div></div>
         <div class="grow2">
-          <div><div class="gfl">2 · ${esc(t("g_model"))}</div>
+          <div><div class="gfl">3 · ${esc(t("g_model"))}</div>
             <select class="field one" id="ga-model"></select><select class="field one" id="ga-effort" style="margin-top:6px"></select></div>
-          <div><div class="gfl">3 · ${esc(t("g_session"))}</div>
+          <div><div class="gfl">4 · ${esc(t("g_session"))}</div>
             <label class="gopt"><input type="radio" name="ga-sess" value="resume" checked><span><b>${esc(t("g_resume"))}</b><small>${esc(t("g_resume_s"))}</small></span></label>
             <label class="gopt"><input type="radio" name="ga-sess" value="new"><span><b>${esc(t("g_new"))}</b><small>${esc(t("g_new_s"))}</small></span></label></div>
         </div>
-        <div><div class="gfl">4 · ${esc(t("g_place"))}</div><div class="gplace">
+        <div><div class="gfl">5 · ${esc(t("g_place"))}</div><div class="gplace">
           <label class="gopt"><input type="radio" name="ga-where" value="" ${opts.where ? "" : "checked"}><span><b>${esc(t("g_place_auto"))}</b></span></label>
           <label class="gopt"><input type="radio" name="ga-where" value="right" ${opts.where === "right" ? "checked" : ""} ${near ? "" : "disabled"}><span><b>${esc(t("g_place_right"))}</b></span></label>
           <label class="gopt"><input type="radio" name="ga-where" value="bottom" ${opts.where === "bottom" ? "checked" : ""} ${near ? "" : "disabled"}><span><b>${esc(t("g_place_bottom"))}</b></span></label>
@@ -412,7 +416,48 @@ window.GridView = (() => {
         + pick.models.map((x) => `<option value="${esc(x)}">${esc(x)}</option>`).join("");
       fillEffort();
       $$("#ga-model, #ga-effort, input[name=ga-sess]", m).forEach((x) => { x.disabled = pick === shell; });
+      paintDir();
     };
+    /* ô Thư mục: chip mở nhanh (thư mục dự án, từng mở ở Lưới, dự án gần đây) hoặc gõ đường dẫn → thư mục con */
+    const D = { items: [], seq: 0 };
+    const dirIn = $("#ga-dir", m), dirs = $("#ga-dirs", m);
+    const dirVal = () => dirIn.value.trim();
+    const paintDir = () => {
+      const v = dirVal(), cur = D.items.find((x) => x.kind === "current");
+      $$(".gdpick", dirs).forEach((b) => {
+        const it = D.items[+b.dataset.i];
+        b.classList.toggle("on", !!it && (it.kind === "current" ? !v : v === it.label || v === it.path || v === it.label + "/"));
+      });
+      const other = !!v && !(cur && (v === cur.label || v === cur.path));
+      $("#ga-dir-note", m).hidden = !other || pick === shell;
+    };
+    const refillDirs = async () => {
+      const seq = ++D.seq, r = await request("grid_dirs", { q: dirVal() });
+      if (seq !== D.seq) return;
+      D.items = r.items || [];
+      const ico = { current: "🏠", grid: "📂", recent: "🕘", dir: "📁" };
+      const kind = { current: t("g_dir_proj"), grid: t("g_dir_grid"), recent: t("g_dir_recent") };
+      dirs.innerHTML = D.items.map((it, i) => `<button type="button" class="gdpick" data-i="${i}" title="${esc(it.label)}${kind[it.kind] ? " · " + esc(kind[it.kind]) : ""}">${ico[it.kind] || "📁"} <b>${esc(it.name)}</b><small><bdi>${esc(it.kind === "current" && !dirVal() ? kind.current : it.where)}</bdi></small></button>`).join("")
+        || `<div class="gdpick-none">${esc(t("g_dir_none"))}</div>`;
+      paintDir();
+    };
+    dirIn.addEventListener("input", refillDirs);
+    dirIn.addEventListener("keydown", (e) => {
+      if (e.key !== "Tab" || e.shiftKey || !dirVal()) return;
+      const it = D.items.find((x) => x.kind !== "current" || dirVal().startsWith("."));
+      if (!it) return;
+      e.preventDefault();
+      dirIn.value = it.label + "/";
+      refillDirs();
+    });
+    dirs.addEventListener("click", (e) => {
+      const b = e.target.closest(".gdpick");
+      if (!b) return;
+      const it = D.items[+b.dataset.i];
+      dirIn.value = it.kind === "current" ? "" : it.label;
+      if (it.kind === "dir") refillDirs(); else paintDir();
+    });
+    refillDirs();
     const fillEffort = () => {
       $("#ga-effort", m).innerHTML = `<option value="">effort: ${esc(t("g_default"))}${pick.effort ? " (" + esc(pick.effort) + ")" : ""}</option>`
         + pick.efforts.map((x) => `<option value="${esc(x)}">${esc(x)}</option>`).join("");
@@ -425,7 +470,7 @@ window.GridView = (() => {
     const go = () => {
       const where = ($("input[name=ga-where]:checked", m) || {}).value || "";
       request("grid_add", { agent: pick.name, model: $("#ga-model", m).value, effort: $("#ga-effort", m).value,
-        resume: ($("input[name=ga-sess]:checked", m) || {}).value !== "new", near: where ? near : "", where },
+        resume: ($("input[name=ga-sess]:checked", m) || {}).value !== "new", cwd: dirVal(), near: where ? near : "", where },
         t("busy_opening", { v: pick === shell ? "Terminal" : pick.name }))
         .then(focusNew);
       closeModal(m);

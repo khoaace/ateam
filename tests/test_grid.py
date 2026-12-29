@@ -506,3 +506,134 @@ def test_grid_hub_drops_stray_reports(env, project, monkeypatch):
         assert got[a][-1] == b"x" and got[b] == [b"x"]
         hub.shutdown()
     asyncio.run(main())
+
+
+# ---------------------------------------------------------------- thư mục của ô (mở terminal / agent ở repo khác)
+def test_grid_cell_in_other_folder(env, project, monkeypatch, tmp_path):
+    """Ô Lưới mở ở thư mục khác: shell chạy ở đó, agent không --resume phiên của dự án, thư mục được nhớ để gợi ý."""
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    importlib.reload(importlib.import_module("ateam.config"))
+    from ateam import projects
+    from ateam.config import ensure_global_config, load_config
+    from ateam.grid import SHELL, GridHub, load_layout
+    ensure_global_config()
+    cfg = load_config(project)
+    other = tmp_path / "repo-khac"
+    (other / "packages" / "web").mkdir(parents=True)
+    (project / "sub").mkdir()
+    (tmp_path / "la-file").write_text("x")
+
+    # resolve_dir: "" = dự án; ~ / tuyệt đối / tương đối (tính từ dự án); lỗi rõ ràng
+    assert projects.resolve_dir("", project) == ("", "")
+    assert projects.resolve_dir(".", project) == ("", "")
+    assert projects.resolve_dir("sub", project) == (str((project / "sub").resolve()), "")
+    assert projects.resolve_dir(str(other), project) == (str(other.resolve()), "")
+    assert projects.resolve_dir("../repo-khac", project) == (str(other.resolve()), "")  # thư mục cạnh dự án
+    assert projects.resolve_dir(str(tmp_path / "khong-co"), project)[1]
+    assert projects.resolve_dir(str(tmp_path / "la-file"), project)[1]
+
+    async def main():
+        hub = GridHub(project, lambda: cfg, lambda a: "phien-1")
+        sh, err = await hub.add(SHELL, cwd=str(other))
+        assert sh and not err
+        hub.write(sh, b"pwd\r")
+        assert await _until(lambda: str(other.resolve()).encode() in bytes(hub.terms[sh].buf))
+        cid, err = await hub.add("claude", cwd=str(other / "packages" / "web"))
+        assert cid and not err
+        assert await _until(lambda: b"gia lap tuong tac" in bytes(hub.terms[cid].buf))
+        assert b"--resume" not in bytes(hub.terms[cid].buf)  # phiên gần nhất thuộc dự án, không dùng ở repo khác
+        here, _ = await hub.add("claude")
+        assert await _until(lambda: b"--resume phien-1" in bytes(hub.terms[here].buf))
+        cells = {c["id"]: c for col in hub.state()["cols"] for c in col["cells"]}
+        assert cells[here]["dir"] == "" and cells[cid]["dir"].endswith("packages/web")
+        none, err = await hub.add(SHELL, cwd=str(tmp_path / "khong-co"))
+        assert none is None and "Không có thư mục" in err
+        # bố cục lưu thư mục; mở lại ateam vẫn mở đúng chỗ
+        assert {c.id: c.cwd for c in load_layout(project).cells()}[sh] == str(other.resolve())
+        hub.shutdown()
+    asyncio.run(main())
+    # gợi ý: thư mục dự án đầu tiên, rồi thư mục từng mở ở Lưới
+    items = projects.folder_choices("", project)
+    assert items[0]["kind"] == "current" and items[0]["path"] == str(project.resolve())
+    grid = [x["path"] for x in items if x["kind"] == "grid"]
+    assert grid[:2] == [str((other / "packages" / "web").resolve()), str(other.resolve())]
+    assert [x["path"] for x in projects.folder_choices("web", project)] == [str((other / "packages/web").resolve())]
+    sub = projects.folder_choices("./s", project)  # tương đối: thư mục con của dự án
+    assert [x["path"] for x in sub] == [str((project / "sub").resolve())]
+    kids = projects.folder_choices(str(other) + "/", project)
+    assert [x["name"] for x in kids] == ["packages"]
+
+
+def test_web_grid_add_in_folder(env, project, monkeypatch, tmp_path):
+    import pytest
+    pytest.importorskip("aiohttp")
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    importlib.reload(importlib.import_module("ateam.config"))
+    from ateam.config import ensure_global_config, load_config
+    from ateam.db import DB
+    from ateam.web import WebApp
+    ensure_global_config()
+    other = tmp_path / "repo-khac"
+    other.mkdir()
+    wa = WebApp(project, load_config(project), DB(project / ".ateam/team.db"), 0)
+
+    async def main():
+        try:
+            r = await wa.grid_op(None, {"op": "grid_dirs", "q": ""})
+            assert r[2]["items"][0]["kind"] == "current"
+            r = await wa.grid_op(None, {"op": "grid_add", "agent": ":shell", "cwd": str(other)})
+            cid = r[2]["grid_cell"]
+            assert wa.grid.layout.cell(cid).cwd == str(other.resolve())
+            r = await wa.grid_op(None, {"op": "grid_add", "agent": ":shell", "cwd": str(tmp_path / "khong")})
+            assert r[1] == "warn" and "Không có thư mục" in r[0]
+        finally:
+            wa.grid.shutdown()
+    asyncio.run(main())
+    from ateam.web import ui_strings
+    assert ui_strings()["g_dir_note"]
+
+
+def test_tui_grid_add_in_folder(env, project, monkeypatch, tmp_path):
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    importlib.reload(importlib.import_module("ateam.config"))
+    from textual.widgets import Input
+    from ateam.config import ensure_global_config, load_config
+    from ateam.db import DB
+    from ateam.tui import TeamApp
+    from ateam.tui_grid import GridAddScreen, GridCell
+
+    other = tmp_path / "repo-khac"
+    (other / "api").mkdir(parents=True)
+
+    async def main():
+        ensure_global_config()
+        app = TeamApp(project, load_config(project), DB(project / ".ateam/team.db"))
+        async with app.run_test(size=(160, 48)) as pilot:
+            await pilot.pause(0.3)
+            app.run_command("/grid")
+            await pilot.pause(0.3)
+            app.query_one("#grid-add").press()
+            await pilot.pause(0.3)
+            scr = app.screen
+            assert isinstance(scr, GridAddScreen)
+            assert not scr.query_one("#ga-dir-note").display
+            inp = scr.query_one("#ga-dir", Input)
+            inp.focus()
+            inp.value = str(other) + "/a"
+            await pilot.pause(0.2)
+            await pilot.press("tab")  # đi vào thư mục gợi ý đầu tiên
+            await pilot.pause(0.2)
+            assert inp.value.rstrip("/").endswith("repo-khac/api")
+            assert scr.query_one("#ga-dir-note").display  # agent ở thư mục khác: báo mở phiên mới
+            assert "--resume" not in str(scr.query_one("#ga-cmd").render())
+            await pilot.press("enter")
+            assert await _until(lambda: len(app.query(GridCell)) == 1)
+            cell = app.grid.layout.cells()[0]
+            assert cell.cwd == str((other / "api").resolve())
+            await pilot.pause(0.3)
+            assert "📁" in str(app.query_one(GridCell).head_text())
+            await pilot.press("ctrl+q")
+    asyncio.run(main())

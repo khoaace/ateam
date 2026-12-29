@@ -308,6 +308,9 @@ trưởng nhóm bên dưới (gõ `/` ngoài ô terminal để mở tạm; giao 
 - **Sắp xếp**: kéo tiêu đề ô thả lên ô khác (giữa = đổi chỗ, sát cạnh = đặt bên đó); bố cục nhanh: một cột, hai
   cột, lưới đều, lead + đội, một hàng. Web: kéo khe giữa các ô để đổi kích thước (đúp-click: chia đều), ⛶ toàn
   màn hình (thanh bên thu về cột icon, vẫn thấy vòng hạn mức). TUI: **F10** vào chế độ sắp xếp bằng phím (←↑→↓ chọn, Shift+mũi tên đổi chỗ, `+/-` rộng, `[/]` cao).
+- **📁 Thư mục**: popup Thêm agent có ô chọn thư mục để mở ⌨ terminal / agent ở repo khác — bấm nhanh thư mục từng
+  mở ở Lưới, dự án gần đây, hoặc gõ đường dẫn (`~/code/app`, `./packages/web`, `../app-khac`; Tab đi vào thư mục
+  con). Agent ở thư mục ngoài dự án luôn mở phiên mới.
 - **⇉ Gửi tất cả**: phím gõ đi tới mọi ô đang bật "nhận phím khi gửi tất cả" — hỏi nhiều agent cùng một câu.
 - Trong TUI, khi một ô đang được chọn thì phím Ctrl thuộc về CLI đó (Ctrl+Q vẫn thoát ateam).
 - Bố cục lưu ở `.ateam/grid.json`; mở lại ateam thì ô hiện "chưa mở", bấm Enter / ⟲ để chạy lại CLI.

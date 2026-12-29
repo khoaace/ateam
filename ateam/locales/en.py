@@ -5621,4 +5621,18 @@ EN: dict[str, str] = {
         'Clean up merged branches',
     'Liệt kê rồi xoá các nhánh local đã merge vào main (không đụng main/master và nhánh hiện tại).':
         'List and delete local branches already merged into main (never main/master or the current branch).',
+    'thư mục':
+        'folder',
+    'Thư mục dự án — hoặc gõ ~/code/app, ./packages/web, ../app-khac':
+        'Project folder — or type ~/code/app, ./packages/web, ../other-app',
+    'thư mục dự án':
+        'project folder',
+    'đã mở ở Lưới':
+        'opened in Grid',
+    'dự án gần đây':
+        'recent project',
+    'Không có thư mục nào khớp — Enter vẫn mở đúng đường dẫn đã gõ':
+        'No matching folder — Enter still opens the typed path',
+    'Thư mục khác dự án: agent mở phiên mới (phiên gần nhất thuộc dự án này)':
+        'Outside the project: the agent starts a new session (the latest session belongs to this project)',
 }
