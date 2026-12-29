@@ -61,6 +61,7 @@ class Cell:
     bcast: bool = True       # nhận phím khi bật "gửi tới tất cả"
     h: float = 1.0           # chiều cao tương đối trong cột
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:8])
+    cwd: str = ""            # thư mục mở CLI / shell ("" = thư mục dự án), vd một repo khác hay worktree của task
 
     @classmethod
     def from_dict(cls, d: dict) -> "Cell":
@@ -70,6 +71,7 @@ class Cell:
         c.resume = bool(d.get("resume", True))
         c.bcast = bool(d.get("bcast", True))
         c.h = _pos(d.get("h"))
+        c.cwd = str(d.get("cwd") or "")
         if d.get("id"):
             c.id = str(d["id"])[:32]
         return c
@@ -78,7 +80,6 @@ class Cell:
 @dataclass
 class ShellCell(Cell):
     """Shell rời ở tab Terminal: không thuộc bố cục Lưới, không lưu vào grid.json."""
-    cwd: str = ""            # thư mục mở shell ("" = thư mục dự án), vd worktree của task
     task: int | None = None  # task có worktree đó (đóng shell khi merge / từ chối / chạy lại task)
     title: str = ""
 
@@ -568,19 +569,27 @@ class GridHub:
     def _cell(self, cid: str) -> Cell | None:
         return self.layout.cell(cid) or self.loose.get(cid)
 
+    def show_dir(self, cwd: str) -> str:
+        """Thư mục của ô để hiển thị: "" = thư mục dự án, trong dự án thì đường dẫn tương đối, trong nhà thì ~/…"""
+        home, root = str(Path.home()), str(self.root)
+        cwd = cwd if cwd and cwd != root else ""
+        if cwd.startswith(root + os.sep):
+            return cwd[len(root) + 1:]
+        if cwd == home or cwd.startswith(home + os.sep):
+            return "~" + cwd[len(home):]
+        return cwd
+
+    def other_dir(self, cell: Cell) -> bool:
+        """Ô mở ở thư mục khác thư mục dự án (phiên CLI gần nhất của dự án không dùng được ở đó)."""
+        return bool(cell.cwd) and Path(cell.cwd).resolve() != self.root.resolve()
+
     def shells(self) -> list[dict]:
         """Shell rời cho tab Terminal (web + TUI). cwd: "" = thư mục dự án, trong dự án thì đường dẫn tương đối."""
-        home, root = str(Path.home()), str(self.root)
         out = []
         for c in self.loose.values():
             t = self.terms.get(c.id)
-            cwd = c.cwd if c.cwd and c.cwd != root else ""
-            if cwd.startswith(root + os.sep):
-                cwd = cwd[len(root) + 1:]
-            elif cwd == home or cwd.startswith(home + os.sep):
-                cwd = "~" + cwd[len(home):]
             out.append({"id": c.id, "title": c.title, "task": c.task, "status": self.status(c.id),
-                        "rc": t.rc if t else None, "cwd": cwd})
+                        "rc": t.rc if t else None, "cwd": self.show_dir(c.cwd)})
         return out
 
     async def add_shell(self, cwd: str = "", task: int | None = None, cmd: str = "",
@@ -620,7 +629,8 @@ class GridHub:
         a = self.cfg_getter().active_agents().get(cell.agent)
         if not a:
             return None
-        session = self.session_for(cell.agent) if cell.resume else None
+        # --resume <phiên gần nhất của dự án> chỉ đúng trong thư mục dự án: ô ở thư mục khác luôn mở phiên mới
+        session = self.session_for(cell.agent) if cell.resume and not self.other_dir(cell) else None
         return a.interactive_argv(session, model=cell.model or None, effort=cell.effort or None)
 
     def state(self) -> dict:
@@ -634,24 +644,33 @@ class GridHub:
                 t = self.terms.get(c.id)
                 cells.append(dict(asdict(c), status=self.status(c.id), rc=t.rc if t else None, shell=c.agent == SHELL,
                                   label=a.label(c.model or None, c.effort or None) if a else "",
-                                  lead=c.agent == cfg.lead, cmd=" ".join(t.argv) if t else ""))
+                                  lead=c.agent == cfg.lead, cmd=" ".join(t.argv) if t else "",
+                                  dir=self.show_dir(c.cwd)))
             cols.append({"w": col.w, "cells": cells})
         return {"preset": self.layout.preset, "cols": cols, "bcast": self.bcast}
 
     # ---- thao tác
-    async def add(self, agent: str, *, model: str = "", effort: str = "", resume: bool = True,
+    async def add(self, agent: str, *, model: str = "", effort: str = "", resume: bool = True, cwd: str = "",
                   near: str | None = None, where: str = "", rows: int = 24, cols: int = 80) -> tuple[str | None, str]:
-        """Thêm ô và mở CLI. Trả (id ô, lỗi)."""
+        """Thêm ô và mở CLI. `cwd`: thư mục mở ("" = thư mục dự án; ~ và đường dẫn tương đối tính từ dự án).
+        Trả (id ô, lỗi)."""
+        from .projects import resolve_dir, touch_grid_dir
         cfg = self.cfg_getter()
         if agent != SHELL and agent not in cfg.active_agents():
             return None, tr("Không có agent '{agent}'", agent=agent)
+        path, err = resolve_dir(cwd, self.root)
+        if err:
+            return None, err
         cell = Cell(agent, "", "", False) if agent == SHELL else Cell(agent, model, effort, resume)
+        cell.cwd = path
         if not self.argv_for(cell):
             return None, tr("Không biết cách mở {agent} ở chế độ tương tác (agent tuỳ chỉnh) — tự mở trong terminal khác",
                             agent=agent)
         self.layout.add(cell, near, where)
         err = await self.start(cell.id, rows, cols)
         self.changed()
+        if path and not err:
+            touch_grid_dir(path)
         return cell.id, err
 
     async def start(self, cid: str, rows: int = 24, cols: int = 80) -> str:
@@ -700,7 +719,7 @@ class GridHub:
         if cell.agent != SHELL:  # Claude Code / Codex chỉ gửi thông báo (OSC 9) khi nhận ra terminal hỗ trợ
             env["TERM_PROGRAM"] = "iTerm.app"
             env.pop("TERM_PROGRAM_VERSION", None)
-        t.session = PtySession(argv, getattr(cell, "cwd", "") or str(self.root), env, on_data=on_data, on_exit=on_exit,
+        t.session = PtySession(argv, cell.cwd or str(self.root), env, on_data=on_data, on_exit=on_exit,
                                rows=max(2, int(rows)), cols=max(10, int(cols)))
         self.terms[cid] = t
         try:

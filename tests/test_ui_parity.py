@@ -156,7 +156,7 @@ def test_tui_terminal_scripts_and_grid_shell(env, project, monkeypatch):
             assert await wait(lambda: scr.agent() != SHELL)  # mặc định vẫn là agent đầu tiên (on_mount có thể chưa chạy)
             scr.query_one("#ga-agents").highlighted = 0
             await pilot.pause(0.1)
-            assert scr.result() == {"agent": SHELL, "model": "", "effort": "", "resume": False}
+            assert scr.result() == {"agent": SHELL, "model": "", "effort": "", "resume": False, "cwd": ""}
             assert scr.query_one("#ga-model").disabled and "$ " in str(scr.query_one("#ga-cmd").render())
             scr.close()
             await pilot.pause(0.2)

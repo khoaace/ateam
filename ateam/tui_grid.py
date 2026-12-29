@@ -20,10 +20,10 @@ from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical
 from textual.strip import Strip
 from textual.widget import Widget
-from textual.widgets import Button, Checkbox, OptionList, Select, Static
+from textual.widgets import Button, Checkbox, Input, OptionList, Select, Static
 from textual.widgets.option_list import Option
 
-from . import vterm
+from . import projects, vterm
 from .grid import SHELL, GridHub, preset_names, shell_argv
 from .i18n import tr
 from .tui import BaseModal, Btn
@@ -263,6 +263,8 @@ class GridCell(Vertical):
             t.append(" ★", "yellow")
         if a:
             t.append("  " + a.label(cell.model or None, cell.effort or None), "grey62")
+        if cell.cwd:
+            t.append("  📁 " + hub.show_dir(cell.cwd), "grey62")
         t.append("  ")
         t.append(*st_txt)
         if hub.bcast and cell.bcast:
@@ -402,13 +404,13 @@ class GridPanel(Vertical):
         def done(r) -> None:
             if r:
                 self.app.run_worker(self._add(r, near, where), group="grid-add")
-        self.app.push_screen(GridAddScreen(self.app.cfg), done)
+        self.app.push_screen(GridAddScreen(self.app.cfg, self.app.root), done)
 
     async def _add(self, r: dict, near: str | None = None, where: str = "") -> None:
         app = self.app
         size = self.query_one("#grid-body").size
         cid, err = await app.grid.add(r["agent"], model=r.get("model", ""), effort=r.get("effort", ""),
-                                      resume=r.get("resume", True), near=near, where=where,
+                                      resume=r.get("resume", True), cwd=r.get("cwd", ""), near=near, where=where,
                                       rows=max(5, size.height // 2), cols=max(20, size.width // 2))
         if err:
             app.notify(err, severity="warning")
@@ -551,8 +553,9 @@ class GridPanel(Vertical):
 
 
 class GridAddScreen(BaseModal):
-    """Popup Thêm agent vào lưới. Trả {agent, model, effort, resume} hoặc None. Mục đầu "⌨ Terminal" (agent SHELL)
-    là shell của người dùng: không có model / effort / --resume."""
+    """Popup Thêm agent vào lưới. Trả {agent, model, effort, resume, cwd} hoặc None. Mục đầu "⌨ Terminal" (agent
+    SHELL) là shell của người dùng: không có model / effort / --resume. Ô "Thư mục" ("" = thư mục dự án) mở ô ở thư
+    mục khác: chọn nhanh thư mục từng mở ở Lưới / dự án gần đây, hoặc gõ đường dẫn (Tab đi vào thư mục con)."""
 
     DEFAULT_CSS = """
     GridAddScreen { align: center middle; }
@@ -562,14 +565,19 @@ class GridAddScreen(BaseModal):
     .ga-row { height: auto; margin-top: 1; }
     .ga-row Select { width: 1fr; }
     .ga-label { width: 10; padding-top: 1; color: $text-muted; }
+    .ga-row Input { width: 1fr; }
+    #ga-dirs { height: auto; max-height: 5; margin-left: 10; }
+    #ga-dir-note { height: auto; margin-left: 10; color: $warning; }
     #ga-cmd { height: auto; margin-top: 1; color: $text-muted; }
     #ga-buttons { height: auto; align: right middle; margin-top: 1; }
     #ga-buttons Button { margin-left: 2; }
     """
 
-    def __init__(self, cfg):
+    def __init__(self, cfg, root=None):
         super().__init__()
         self.cfg = cfg
+        self.root = root
+        self.dirs: list[dict] = []
         self.names = [SHELL] + [n for n, a in cfg.active_agents().items() if a.interactive_argv() is not None]
 
     def compose(self) -> ComposeResult:
@@ -583,6 +591,12 @@ class GridAddScreen(BaseModal):
                                   ("  ✓" if a.installed() else tr("  ✗ chưa cài"), "green" if a.installed() else "red"))
                 opts.append(Option(t, id=n))
             yield OptionList(*opts, id="ga-agents")
+            with Horizontal(classes="ga-row"):
+                yield Static(tr("thư mục"), classes="ga-label")
+                yield Input(placeholder=tr("Thư mục dự án — hoặc gõ ~/code/app, ./packages/web, ../app-khac"),
+                            id="ga-dir")
+            yield OptionList(id="ga-dirs")
+            yield Static(tr("Thư mục khác dự án: agent mở phiên mới (phiên gần nhất thuộc dự án này)"), id="ga-dir-note")
             with Horizontal(classes="ga-row"):
                 yield Static("model", classes="ga-label")
                 yield Select([(tr("mặc định"), "")], allow_blank=False, id="ga-model")
@@ -599,7 +613,80 @@ class GridAddScreen(BaseModal):
         ol = self.query_one("#ga-agents", OptionList)
         ol.highlighted = 1 if len(self.names) > 1 else 0  # mặc định: agent đầu tiên
         self._fill(self.names[ol.highlighted])
+        self._fill_dirs()
         ol.focus()
+
+    # ---- ô Thư mục
+    def dir_value(self) -> str:
+        return self.query_one("#ga-dir", Input).value.strip()
+
+    def _other_dir(self) -> bool:
+        v = self.dir_value()
+        if not v or self.root is None:
+            return False
+        path, err = projects.resolve_dir(v, self.root)
+        return bool(path) or bool(err)
+
+    def _fill_dirs(self) -> None:
+        if self.root is None:
+            self.query_one("#ga-dirs").display = False
+            self.query_one("#ga-dir").parent.display = False
+            self.query_one("#ga-dir-note").display = False
+            return
+        v = self.dir_value()
+        self.dirs = projects.folder_choices(v, self.root)
+        kinds = {"current": tr("thư mục dự án"), "grid": tr("đã mở ở Lưới"), "recent": tr("dự án gần đây")}
+        icons = {"current": "🏠 ", "grid": "📂 ", "recent": "🕘 "}
+        ol = self.query_one("#ga-dirs", OptionList)
+        ol.clear_options()
+        for it in self.dirs:
+            t = Text(icons.get(it["kind"], "📁 ") + it["name"], "bold")
+            t.append("  " + (kinds["current"] if it["kind"] == "current" and not v else it["where"]), "grey62")
+            if it["kind"] in ("grid", "recent"):
+                t.append("  · " + kinds[it["kind"]], "grey50")
+            ol.add_option(Option(t))
+        if not self.dirs:
+            ol.add_option(Option(Text(tr("Không có thư mục nào khớp — Enter vẫn mở đúng đường dẫn đã gõ"), "grey62"),
+                                 disabled=True))
+        self._dir_note()
+
+    def _dir_note(self) -> None:
+        self.query_one("#ga-dir-note").display = self._other_dir() and self.agent() != SHELL
+        self._preview()
+
+    @on(Input.Changed, "#ga-dir")
+    def _dir_changed(self, event) -> None:
+        self._fill_dirs()
+
+    @on(Input.Submitted, "#ga-dir")
+    def _dir_submitted(self, event) -> None:
+        event.stop()
+        r = self.result()
+        if r:
+            self.dismiss(r)
+
+    @on(OptionList.OptionSelected, "#ga-dirs")
+    def _dir_chosen(self, event) -> None:
+        event.stop()
+        i = event.option_index
+        if 0 <= i < len(self.dirs):
+            it = self.dirs[i]
+            inp = self.query_one("#ga-dir", Input)
+            inp.value = "" if it["kind"] == "current" else it["label"]
+            inp.cursor_position = len(inp.value)
+            self.query_one("#ga-ok", Button).focus()
+
+    def on_key(self, event: events.Key) -> None:
+        """Tab ở ô Thư mục (đang gõ): đi vào thư mục gợi ý đầu tiên."""
+        inp = self.query_one("#ga-dir", Input)
+        if event.key != "tab" or self.focused is not inp or not inp.value.strip():
+            return
+        it = next((x for x in self.dirs if x["kind"] != "current" or inp.value.strip().startswith(".")), None)
+        if it:
+            event.stop()
+            event.prevent_default()
+            inp.value = it["label"] + "/"
+            inp.cursor_position = len(inp.value)
 
     def agent(self) -> str | None:
         ol = self.query_one("#ga-agents", OptionList)
@@ -635,13 +722,15 @@ class GridAddScreen(BaseModal):
         r = self.result()
         if not r:
             return
+        cd = "cd " + r["cwd"] + " && " if r.get("cwd") else ""
         if r["agent"] == SHELL:
-            self.query_one("#ga-cmd", Static).update(Text("$ " + " ".join(shell_argv())))
+            self.query_one("#ga-cmd", Static).update(Text("$ " + cd + " ".join(shell_argv())))
             return
         a = self.cfg.agents[r["agent"]]
-        argv = a.interactive_argv("<session>" if r["resume"] else None, model=r["model"] or None,
+        resume = r["resume"] and not self._other_dir()
+        argv = a.interactive_argv("<session>" if resume else None, model=r["model"] or None,
                                   effort=r["effort"] or None) or []
-        self.query_one("#ga-cmd", Static).update(Text("$ " + " ".join(argv)))
+        self.query_one("#ga-cmd", Static).update(Text("$ " + cd + " ".join(argv)))
 
     def result(self) -> dict | None:
         name = self.agent()
@@ -649,16 +738,19 @@ class GridAddScreen(BaseModal):
             return None
         m = self.query_one("#ga-model", Select).value
         e = self.query_one("#ga-effort", Select).value
+        cwd = self.dir_value() if self.root is not None else ""
         if name == SHELL:
-            return {"agent": SHELL, "model": "", "effort": "", "resume": False}
+            return {"agent": SHELL, "model": "", "effort": "", "resume": False, "cwd": cwd}
         return {"agent": name, "model": m if isinstance(m, str) else "", "effort": e if isinstance(e, str) else "",
-                "resume": self.query_one("#ga-resume", Checkbox).value}
+                "resume": self.query_one("#ga-resume", Checkbox).value, "cwd": cwd}
 
     @on(OptionList.OptionHighlighted, "#ga-agents")
     def _agent_changed(self, event) -> None:
         name = self.agent()
         if name:
             self._fill(name)
+            if self.root is not None and self.is_mounted:
+                self._dir_note()
 
     @on(OptionList.OptionSelected, "#ga-agents")
     def _agent_chosen(self, event) -> None:

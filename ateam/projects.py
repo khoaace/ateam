@@ -12,6 +12,7 @@ from .i18n import tr
 
 RECENT_MAX = 20
 DIRS_MAX = 50
+GRID_DIRS_MAX = 10
 
 
 def recent_projects() -> list[str]:
@@ -44,15 +45,20 @@ def is_path(text: str) -> bool:
     return text.startswith(("/", "~", "."))
 
 
+def _item(p: str, kind: str, cur: str) -> dict:
+    """name: tên thư mục, where: thư mục cha (đường dẫn dài vẫn thấy tên)."""
+    return {"path": p, "label": shorten(p), "name": Path(p).name or p, "where": shorten(Path(p).parent),
+            "kind": "current" if p == cur else kind}
+
+
 def candidates(text: str, current: Path) -> list[dict]:
     """Gợi ý cho ô "Mở folder": {"path", "label", "kind": "recent" | "dir" | "current"}.
     Gõ đường dẫn (/, ~, .) thì liệt kê thư mục con khớp; gõ chữ thường thì lọc dự án gần đây."""
     from .palette import fuzzy
     cur = str(Path(current).resolve())
 
-    def item(p: str, kind: str) -> dict:  # name: tên thư mục, where: thư mục cha (đường dẫn dài vẫn thấy tên)
-        return {"path": p, "label": shorten(p), "name": Path(p).name or p, "where": shorten(Path(p).parent),
-                "kind": "current" if p == cur else kind}
+    def item(p: str, kind: str) -> dict:
+        return _item(p, kind, cur)
 
     text = text.strip()
     if is_path(text):
@@ -94,3 +100,59 @@ def check_target(text: str, current: Path) -> tuple[Path | None, str]:
     if ui_session_running(p):
         return None, tr("Dự án {v} đang mở ở một phiên ateam khác", v=shorten(p))
     return p, ""
+
+
+# ---------------------------------------------------------------- thư mục của ô Lưới (⌨ terminal / agent)
+def grid_dirs() -> list[str]:
+    items = load_state().get("grid_dirs") or []
+    return [p for p in items if isinstance(p, str)][:GRID_DIRS_MAX]
+
+
+def touch_grid_dir(path: str) -> None:
+    """Thư mục vừa mở một ô Lưới lên đầu danh sách (gợi ý lần sau)."""
+    if not path:
+        return
+    state = load_state()
+    state["grid_dirs"] = [path] + [x for x in grid_dirs() if x != path][:GRID_DIRS_MAX - 1]
+    save_state(state)
+
+
+def folder_choices(text: str, root: Path) -> list[dict]:
+    """Gợi ý ô "Thư mục" khi thêm ô Lưới: {"path", "label", "name", "where", "kind"}; kind "current" = thư mục dự
+    án (mặc định), "grid" = từng mở ở Lưới, "recent" = dự án gần đây, "dir" = thư mục con của đường dẫn đang gõ.
+    Đường dẫn tương đối (./packages/web, ../app-khac) tính từ thư mục dự án."""
+    from .palette import fuzzy
+    cur = str(Path(root).resolve())
+    text = text.strip()
+    if text.startswith("."):
+        text = os.path.join(cur, text)
+    if is_path(text):
+        return candidates(text, Path(cur))
+    pool, seen = [], set()
+    for p, kind in [(cur, "current")] + [(p, "grid") for p in grid_dirs()] + [(p, "recent") for p in recent_projects()]:
+        if p not in seen and Path(p).is_dir():
+            seen.add(p)
+            pool.append(_item(p, kind, cur))
+    if not text:
+        return pool
+    by = {it["path"]: it for it in pool}
+    hits = fuzzy(list(by), text, key=lambda p: Path(p).name)
+    hits += [p for p in by if p not in hits and text.lower() in shorten(p).lower()]
+    return [by[p] for p in hits]
+
+
+def resolve_dir(text: str, root: Path) -> tuple[str, str]:
+    """Chữ ở ô "Thư mục" -> (đường dẫn tuyệt đối, "") — "" là thư mục dự án — hoặc ("", lý do không mở được).
+    ~ là thư mục nhà, đường dẫn tương đối tính từ thư mục dự án."""
+    text = (text or "").strip()
+    if not text:
+        return "", ""
+    cur = Path(root).resolve()
+    p = Path(os.path.expanduser(text))
+    p = p if p.is_absolute() else cur / p
+    if not p.exists():
+        return "", tr("Không có thư mục {v}", v=shorten(p))
+    if not p.is_dir():
+        return "", tr("{v} không phải thư mục", v=shorten(p))
+    p = p.resolve()
+    return ("" if p == cur else str(p)), ""
