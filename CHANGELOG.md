@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.65.0 — 29/12/2026
+
+### 📁 Chọn thư mục khi mở terminal / agent ở Lưới
+
+- Popup **＋ Thêm agent** của tab 🔲 Lưới (TUI + web) có ô **Thư mục**: bấm nhanh thư mục dự án, thư mục từng mở ở
+  Lưới, dự án gần đây — hoặc gõ đường dẫn (`~/code/app`, `./packages/web`, `../app-khac`; Tab đi vào thư mục con) để
+  mở ⌨ terminal hay agent ở repo khác. Tiêu đề ô hiện `📁 thư mục`; thư mục lưu trong `.ateam/grid.json` nên mở lại
+  ateam vẫn đúng chỗ.
+- Agent mở ở thư mục ngoài dự án luôn chạy phiên mới (phiên gần nhất thuộc dự án này, không `--resume` được ở đó);
+  popup báo trước và xem trước lệnh `cd … && claude`.
+
 ## 0.64.3 — 23/12/2026
 
 - **Hết ký tự lạ trong ô 🔲 Lưới** (kiểu `[?1;2c`, `]11;rgb:…`, `[12;5R`): CLI hỏi terminal (vị trí con trỏ, thuộc
